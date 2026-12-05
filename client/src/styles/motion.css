@@ -1,0 +1,273 @@
+/*
+  FloodRoute motion language: "waterline".
+  One signature moment (the home hero water surface) plus motion that answers what a person does:
+  navigating, switching theme, opening a panel, pressing a button.
+  Everything here is transform / opacity / clip-path only, and everything is switched off for
+  prefers-reduced-motion and for low data mode.
+*/
+
+/* ---------- Route change: a thin tide line sweeps across the header ---------- */
+.fr-tide {
+  position: absolute;
+  inset: auto 0 -1px 0;
+  height: 2px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.fr-tide::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent, var(--fr-accent) 35%, var(--fr-accent) 65%, transparent);
+  transform: translateX(-100%);
+  animation: fr-tide-sweep 700ms var(--fr-ease-tide) forwards;
+}
+@keyframes fr-tide-sweep {
+  to { transform: translateX(100%); }
+}
+
+/* ---------- Sliding active marker in the rail ---------- */
+.fr-rail-marker {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: var(--marker-h, 40px);
+  transform: translateY(var(--marker-y, 0px));
+  transition: transform 380ms var(--fr-ease-spring), height 380ms var(--fr-ease-spring), opacity 200ms ease;
+  border-radius: 0.6rem;
+  background: color-mix(in oklab, var(--fr-accent) 16%, transparent);
+  pointer-events: none;
+}
+.fr-rail-marker::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  top: 22%;
+  bottom: 22%;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--fr-accent);
+  box-shadow: 0 0 12px var(--fr-accent);
+}
+
+/* ---------- Wave divider that draws itself ---------- */
+.fr-waveline path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fr-waveline-draw 1100ms var(--fr-ease-out) 120ms forwards;
+}
+@keyframes fr-waveline-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* ---------- Headline lines rise out of the water ---------- */
+.fr-rise-line {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.12em;
+  margin-bottom: -0.12em;
+}
+.fr-rise-line > span {
+  display: block;
+  transform: translateY(108%);
+  animation: fr-rise 900ms var(--fr-ease-out) calc(var(--i, 0) * 110ms + 150ms) forwards;
+}
+@keyframes fr-rise {
+  to { transform: translateY(0); }
+}
+.fr-fade-in {
+  opacity: 0;
+  animation: fr-fade-in 700ms ease calc(var(--i, 0) * 110ms + 350ms) forwards;
+}
+@keyframes fr-fade-in {
+  to { opacity: 1; }
+}
+
+/* ---------- Water scene ---------- */
+.fr-water-level {
+  transform: translateY(calc((1 - var(--level, 0.4)) * 100%));
+  transition: transform 1600ms var(--fr-ease-spring);
+}
+.fr-wave-drift-a { animation: fr-wave-drift 15s linear infinite; }
+.fr-wave-drift-b { animation: fr-wave-drift 23s linear infinite reverse; }
+.fr-wave-drift-c { animation: fr-wave-drift 9s linear infinite; }
+@keyframes fr-wave-drift {
+  to { transform: translateX(-50%); }
+}
+
+.fr-raindrop {
+  position: absolute;
+  top: -40px;
+  width: 1.5px;
+  height: 26px;
+  border-radius: 2px;
+  background: linear-gradient(to bottom, transparent, var(--fr-rain));
+  opacity: 0;
+  animation: fr-rain var(--dur, 1.6s) linear var(--delay, 0s) infinite;
+}
+@keyframes fr-rain {
+  0% { transform: translateY(0); opacity: 0; }
+  10% { opacity: 1; }
+  100% { transform: translateY(var(--fall, 340px)); opacity: 0.9; }
+}
+
+.fr-ripple {
+  position: absolute;
+  width: 56px;
+  height: 14px;
+  margin: -7px 0 0 -28px;
+  border-radius: 50%;
+  border: 1.5px solid var(--fr-rain);
+  opacity: 0;
+  animation: fr-ripple 3.2s var(--fr-ease-out) var(--delay, 0s) infinite;
+}
+@keyframes fr-ripple {
+  0% { transform: scale(0.1); opacity: 0.9; }
+  70% { opacity: 0.25; }
+  100% { transform: scale(1.4); opacity: 0; }
+}
+
+.fr-bob {
+  animation: fr-bob 4.6s ease-in-out var(--delay, 0s) infinite;
+}
+@keyframes fr-bob {
+  0%, 100% { transform: translateY(0) rotate(-1.5deg); }
+  50% { transform: translateY(-7px) rotate(1.5deg); }
+}
+.fr-drop-in {
+  animation: fr-drop-in 900ms var(--fr-ease-spring) var(--delay, 0s) backwards;
+}
+@keyframes fr-drop-in {
+  from { opacity: 0; transform: translateY(-46px) scale(0.7); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Scroll reveal (used on a few home sections only) ---------- */
+.fr-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 700ms ease var(--d, 0ms), transform 800ms var(--fr-ease-out) var(--d, 0ms);
+}
+.fr-reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ---------- Pointer spotlight on workspace rows ---------- */
+.fr-spot {
+  position: relative;
+  isolation: isolate;
+}
+.fr-spot::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  opacity: 0;
+  transition: opacity 260ms ease;
+  background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 50%), color-mix(in oklab, var(--fr-accent) 16%, transparent), transparent 60%);
+}
+.fr-spot:hover::before,
+.fr-spot:focus-visible::before {
+  opacity: 1;
+}
+
+/* ---------- Press and hover feedback ---------- */
+.fr-arrow {
+  transition: transform 260ms var(--fr-ease-spring);
+}
+.group:hover .fr-arrow,
+a:hover > .fr-arrow,
+button:hover > .fr-arrow {
+  transform: translateX(4px);
+}
+
+/* ---------- Theme switch: circular reveal from the toggle ---------- */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }
+
+/* ---------- Logo mark ---------- */
+.fr-logo-wave {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 0;
+}
+a:hover .fr-logo-wave,
+.fr-logo-wave.is-animating {
+  animation: fr-logo-wave 1.1s var(--fr-ease-out);
+}
+@keyframes fr-logo-wave {
+  0% { stroke-dashoffset: 40; }
+  100% { stroke-dashoffset: 0; }
+}
+
+/* ---------- Stagger helper for lists (CSS var --i) ---------- */
+.fr-stagger-item {
+  animation: fr-item-in 480ms var(--fr-ease-out) calc(var(--i, 0) * 55ms) backwards;
+}
+@keyframes fr-item-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ---------- Panels that answer a click ---------- */
+.fr-slide-left { animation: fr-slide-left 380ms var(--fr-ease-spring) backwards; }
+.fr-slide-right { animation: fr-slide-right 380ms var(--fr-ease-spring) backwards; }
+@keyframes fr-slide-left { from { opacity: 0; transform: translateX(-18px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes fr-slide-right { from { opacity: 0; transform: translateX(18px) scale(0.98); } to { opacity: 1; transform: none; } }
+/* The dock is centred with a left offset and a negative margin, so the keyframes can use transform freely. */
+.fr-dock-in {
+  margin-left: 0;
+  translate: -50% 0;
+  animation: fr-dock-in 600ms var(--fr-ease-spring) 300ms backwards;
+}
+@keyframes fr-dock-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Form feedback ---------- */
+.fr-error-in { animation: fr-error-in 320ms var(--fr-ease-out) backwards; }
+@keyframes fr-error-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+input[aria-invalid="true"], textarea[aria-invalid="true"] { animation: fr-shake 360ms ease-in-out; }
+@keyframes fr-shake {
+  0%, 100% { translate: 0; }
+  20% { translate: -5px; }
+  40% { translate: 5px; }
+  60% { translate: -3px; }
+  80% { translate: 3px; }
+}
+
+/* ---------- Switched off: reduced motion and low data mode ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .fr-tide,
+  .fr-raindrop,
+  .fr-ripple,
+  .fr-bob,
+  .fr-drop-in,
+  .fr-wave-drift-a,
+  .fr-wave-drift-b,
+  .fr-wave-drift-c,
+  .fr-stagger-item,
+  .fr-slide-left,
+  .fr-slide-right,
+  .fr-dock-in,
+  .fr-error-in,
+  input[aria-invalid="true"],
+  textarea[aria-invalid="true"],
+  .fr-logo-wave {
+    animation: none !important;
+  }
+  .fr-rise-line > span,
+  .fr-fade-in { animation: none !important; transform: none !important; opacity: 1 !important; }
+  .fr-waveline path { animation: none !important; stroke-dashoffset: 0 !important; }
+  .fr-reveal { opacity: 1 !important; transform: none !important; transition: none !important; }
+  .fr-water-level,
+  .fr-rail-marker { transition: none !important; }
+  .fr-enter { animation: none !important; }
+}
+.fr-lowdata .fr-raindrop,
+.fr-lowdata .fr-ripple { display: none; }

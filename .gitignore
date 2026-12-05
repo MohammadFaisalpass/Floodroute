@@ -1,0 +1,26 @@
+# Dependencies
+node_modules/
+
+# Environment files (real secrets live here - never commit them)
+.env
+.env.*
+!.env.example
+
+# Build output
+dist/
+build/
+coverage/
+
+# Logs and OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Editor folders
+.vscode/
+.idea/
+
+# Supabase CLI local state
+supabase/.branches/
+supabase/.temp/

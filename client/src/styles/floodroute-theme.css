@@ -1,0 +1,40 @@
+/*
+  FloodRoute design tokens.
+  Plain CSS variables only, so this works with Tailwind v3 and v4.
+  Import it AFTER your Tailwind / shadcn CSS (for example at the bottom of src/index.css).
+*/
+:root {
+  --fr-bg: #f3f6fa;
+  --fr-navy: #0b1b3a;
+  --fr-navy-2: #132a55;
+  --fr-navy-ink: #b9c8e6;
+  --fr-accent: #19a7c4;
+
+  /* Flood severity: green, yellow, orange, red */
+  --sev-0: #16a34a; --sev-1: #eab308; --sev-2: #f97316; --sev-3: #dc2626;
+  --sev-0-soft: #dcfce7; --sev-1-soft: #fef9c3; --sev-2-soft: #ffedd5; --sev-3-soft: #fee2e2;
+  --sev-0-ink: #14532d; --sev-1-ink: #713f12; --sev-2-ink: #9a3412; --sev-3-ink: #991b1b;
+
+  /* Hind Siliguri covers Bangla and Latin. Install: npm i @fontsource/hind-siliguri */
+  --fr-font: "Hind Siliguri", "Noto Sans Bengali", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+.fr-app { font-family: var(--fr-font); }
+
+/* Keep Leaflet panes and controls (z-index up to 1000) below dialogs, sheets and the header */
+.fr-map { isolation: isolate; }
+.fr-map .leaflet-container { width: 100%; height: 100%; z-index: 0; font-family: inherit; }
+
+/* Ripple pin for L.divIcon (see src/lib/leaflet-severity-icon.js) */
+.fr-pin { position: relative; display: block; width: 28px; height: 28px; }
+.fr-pin-dot, .fr-pin-ripple { position: absolute; inset: 7px; border-radius: 50%; background: var(--c); }
+.fr-pin-dot { border: 2.5px solid #fff; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
+.fr-pin-ripple { animation: fr-rip 2.4s ease-out infinite; }
+@keyframes fr-rip { from { transform: scale(1); opacity: .55; } to { transform: scale(2.6); opacity: 0; } }
+
+.fr-live-dot { width: 8px; height: 8px; border-radius: 50%; background: #34d399; animation: fr-pulse 1.8s infinite; }
+@keyframes fr-pulse { 0% { box-shadow: 0 0 0 0 rgba(52, 211, 153, .7); } 80%, 100% { box-shadow: 0 0 0 9px rgba(52, 211, 153, 0); } }
+
+/* Low data mode and reduced motion: no animation */
+.fr-lowdata *, .fr-lowdata *::before, .fr-lowdata *::after { animation: none !important; transition: none !important; }
+@media (prefers-reduced-motion: reduce) { .fr-pin-ripple, .fr-live-dot { animation: none; } }

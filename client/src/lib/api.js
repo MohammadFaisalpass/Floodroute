@@ -1,0 +1,190 @@
+const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
+
+/**
+ * Submit a report as multipart/form-data using XMLHttpRequest so we can show upload progress.
+ * Resolves with { status, body } for ANY HTTP response (the caller decides what 400/409/413 mean).
+ * Rejects only on network failure.
+ */
+export function submitReport({ accessToken, fields, photo, onProgress, signal }) {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    Object.entries(fields).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') form.append(key, String(value));
+    });
+    if (photo) form.append('photo', photo); // must be appended last-ish; field name is "photo"
+
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `${API_BASE}/api/reports`);
+    xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    xhr.responseType = 'json';
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    xhr.onload = () => resolve({ status: xhr.status, body: xhr.response ?? {} });
+    xhr.onerror = () => reject(new Error('Network error. Check your connection and try again.'));
+    xhr.onabort = () => reject(new DOMException('Upload cancelled', 'AbortError'));
+
+    if (signal) {
+      if (signal.aborted) return xhr.abort();
+      signal.addEventListener('abort', () => xhr.abort(), { once: true });
+    }
+    xhr.send(form);
+  });
+}
+
+/** Public endpoint; the token is optional (owners can see their own non-public reports). */
+export async function fetchReport(id, accessToken) {
+  const res = await fetch(`${API_BASE}/api/reports/${encodeURIComponent(id)}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, body };
+}
+
+/**
+ * Reports inside a map viewport (public endpoint, no login needed).
+ * Throws an Error with a user-friendly message when the request fails.
+ */
+export async function fetchNearbyReports({ bounds, depths, statuses, demo, limit, page = 1 }, signal) {
+  const params = new URLSearchParams({
+    south: bounds.south.toFixed(6),
+    west: bounds.west.toFixed(6),
+    north: bounds.north.toFixed(6),
+    east: bounds.east.toFixed(6),
+    limit: String(limit),
+    page: String(page),
+  });
+  if (depths?.length) params.set('depth', depths.join(','));
+  if (statuses?.length) params.set('status', statuses.join(','));
+  if (demo) params.set('demo', demo);
+
+  const res = await fetch(`${API_BASE}/api/reports/nearby?${params}`, { signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.details?.[0]?.message || body.message || `Could not load reports (error ${res.status}).`);
+  }
+  return body;
+}
+
+/**
+ * Fetch route alternatives with flood-risk scoring for a given origin, destination, and mode.
+ */
+export async function fetchRouteAlternatives({ origin, destination, mode = 'car', demo = 'include' }, signal) {
+  const params = new URLSearchParams({
+    origin: `${origin.lat.toFixed(6)},${origin.lng.toFixed(6)}`,
+    destination: `${destination.lat.toFixed(6)},${destination.lng.toFixed(6)}`,
+    mode,
+    demo,
+  });
+
+  const res = await fetch(`${API_BASE}/api/routes/alternatives?${params}`, { signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const message =
+      body.error?.message ||
+      body.details?.[0]?.message ||
+      body.message ||
+      `Could not load route alternatives (error ${res.status}).`;
+    throw new Error(message);
+  }
+  return body;
+}
+
+/**
+ * Fetch area rainfall/marine context, rule-based warning, and departure-window suggestion.
+ */
+export async function fetchAreaForecast({ area = 'chattogram', lat, lng } = {}, signal) {
+  const params = new URLSearchParams();
+  if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    params.set('lat', lat.toFixed(5));
+    params.set('lng', lng.toFixed(5));
+  } else {
+    params.set('area', area);
+  }
+
+  const res = await fetch(`${API_BASE}/api/forecasts/area?${params}`, { signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.error?.message || body.message || `Could not load area forecast (error ${res.status}).`);
+  }
+  return body;
+}
+
+/**
+ * Fetch verification vote counts (and current user's vote if signed in) for a report.
+ */
+export async function fetchReportVerifications(reportId, accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/verifications/report/${encodeURIComponent(reportId)}`, {
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+    signal,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.error?.message || body.message || 'Could not load verification counts.');
+  }
+  return body;
+}
+
+/**
+ * Submit a verification vote ('confirm' | 'cleared' | 'incorrect') for a report.
+ */
+export async function submitVerification({ reportId, vote, accessToken }) {
+  const res = await fetch(`${API_BASE}/api/verifications`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${accessToken}`,
+    },
+    body: JSON.stringify({ report_id: reportId, vote }),
+  });
+  const body = await res.json().catch(() => ({}));
+  return { status: res.status, body };
+}
+
+/**
+ * GET /api/health: confirms the app can reach the Express server.
+ * Called as getHealth({ signal }) by ServerStatus.jsx. Resolves with the JSON body
+ * ({ service, environment, supabaseConfigured, ... }); throws an Error with a readable message otherwise.
+ */
+export async function getHealth({ signal } = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/health`, { signal });
+  } catch (err) {
+    if (err?.name === 'AbortError') throw err; // let useAsync ignore cancelled requests
+    throw new Error('Could not reach the FloodRoute server. Is it running?');
+  }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body?.error?.message || body?.message || `The server answered with an error (${res.status}).`);
+  }
+  return body;
+}
+
+/**
+ * Search Bangladesh places via backend geocoding proxy (/api/geocode/search).
+ */
+export async function searchPlaces(query, signal) {
+  const params = new URLSearchParams({ q: String(query || '').trim(), limit: '6' });
+  const res = await fetch(`${API_BASE}/api/geocode/search?${params}`, { signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(body.message || 'Location search failed.');
+  }
+  return body;
+}
+
+/**
+ * Reverse geocode coordinates via backend proxy (/api/geocode/reverse).
+ */
+export async function reverseGeocode(lat, lng, signal) {
+  const params = new URLSearchParams({
+    lat: Number(lat).toFixed(6),
+    lng: Number(lng).toFixed(6),
+  });
+  const res = await fetch(`${API_BASE}/api/geocode/reverse?${params}`, { signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) return { available: false, lat, lng, place_name: null };
+  return body;
+}
