@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
 import { fetchReport, fetchReportVerifications, submitVerification } from '../lib/api.js';
@@ -18,6 +18,8 @@ const RELIABILITY_LABELS = {
  */
 export default function ReportDetailPanel({ summary, onClose }) {
   const headingRef = useRef(null);
+  // The panel can be mounted twice at once (desktop inspector + mobile sheet), so the id must be unique per instance.
+  const headingId = useId();
   const auth = useOptionalAuth();
   const accessToken = auth?.session?.access_token;
 
@@ -116,11 +118,11 @@ export default function ReportDetailPanel({ summary, onClose }) {
   const depth = DEPTH_META[r.depth_category] ?? DEPTH_META.unknown;
 
   return (
-    <section aria-labelledby="detail-heading" className="overflow-hidden rounded-xl border bg-card shadow-sm">
+    <section aria-labelledby={headingId} className="overflow-hidden rounded-xl border bg-card shadow-sm">
       <div className={`h-1.5 ${SEV_STYLE[severityOf(r)].bar}`} aria-hidden="true" />
       <div className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <h2 id="detail-heading" ref={headingRef} tabIndex={-1} className="text-lg font-bold">
+          <h2 id={headingId} ref={headingRef} tabIndex={-1} className="text-lg font-bold">
             {depth.label}
           </h2>
           <Button type="button" variant="outline" size="sm" onClick={onClose}>

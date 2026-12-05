@@ -36,8 +36,14 @@ describe('api client', () => {
 
     const [url] = fetchMock.mock.calls[0];
     expect(url).toContain('/api/reports/nearby?');
-    expect(url).toContain('depths=knee%2Cwaist');
-    expect(url).toContain('limit=50');
+    // The API (server/src/validators/nearby.validator.js) reads `depth` and `status`, so the client must send them.
+    const params = new URL(url, 'http://localhost').searchParams;
+    expect(params.get('depth')).toBe('knee,waist');
+    expect(params.has('depths')).toBe(false);
+    expect(params.get('status')).toBe('active');
+    expect(params.get('demo')).toBe('include');
+    expect(params.get('limit')).toBe('50');
+    expect(params.get('south')).toBe('22.300000');
   });
 
   it('fetchRouteAlternatives throws readable error on non-2xx responses', async () => {

@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-vi.mock('../lib/api.js', () => ({ fetchReport: vi.fn() }));
-import { fetchReport } from '../lib/api.js';
+vi.mock('../lib/api.js', () => ({
+  fetchReport: vi.fn(),
+  fetchReportVerifications: vi.fn(),
+  submitVerification: vi.fn(),
+}));
+vi.mock('../context/AuthContext.jsx', () => ({ useOptionalAuth: vi.fn() }));
+import { fetchReport, fetchReportVerifications } from '../lib/api.js';
+import { useOptionalAuth } from '../context/AuthContext.jsx';
 import ReportDetailPanel from './ReportDetailPanel.jsx';
 
 const summary = {
@@ -11,7 +17,17 @@ const summary = {
   freshness: 'fresh', confidence: 'photo_supported',
 };
 
-beforeEach(() => fetchReport.mockReset());
+beforeEach(() => {
+  fetchReport.mockReset();
+  fetchReportVerifications.mockReset();
+  fetchReportVerifications.mockResolvedValue({
+    counts: { confirm: 0, cleared: 0, incorrect: 0 },
+    user_vote: null,
+    reporter_reliability: 'new',
+  });
+  useOptionalAuth.mockReset();
+  useOptionalAuth.mockReturnValue(null); // signed out: no AuthProvider session
+});
 afterEach(cleanup);
 
 describe('ReportDetailPanel', () => {
@@ -29,7 +45,30 @@ describe('ReportDetailPanel', () => {
 
     expect(await screen.findByText('Road blocked near the bus stop')).toBeInTheDocument();
     expect(screen.getByAltText(/Photo attached to this report/)).toHaveAttribute('src', 'https://signed.example/p.jpg');
-    expect(fetchReport).toHaveBeenCalledWith('r1');
+    // The component always passes the (optional) access token as the second argument; signed out it is undefined.
+    expect(fetchReport).toHaveBeenCalledWith('r1', undefined);
+  });
+
+  it('sends the access token so owners can see their own non-public reports', async () => {
+    useOptionalAuth.mockReturnValue({ session: { access_token: 'tok-123' } });
+    fetchReport.mockResolvedValue({ status: 200, body: { report: summary } });
+    render(<ReportDetailPanel summary={summary} onClose={() => {}} />);
+    await waitFor(() => expect(fetchReport).toHaveBeenCalledWith('r1', 'tok-123'));
+    expect(fetchReportVerifications).toHaveBeenCalledWith('r1', 'tok-123', expect.anything());
+  });
+
+  it('gives every mounted panel its own heading id', async () => {
+    fetchReport.mockResolvedValue({ status: 200, body: { report: summary } });
+    render(
+      <>
+        <ReportDetailPanel summary={summary} onClose={() => {}} />
+        <ReportDetailPanel summary={summary} onClose={() => {}} />
+      </>,
+    );
+    const headings = screen.getAllByRole('heading', { name: 'Waist deep' });
+    expect(headings).toHaveLength(2);
+    expect(headings[0].id).not.toBe(headings[1].id);
+    await waitFor(() => expect(fetchReport).toHaveBeenCalledTimes(2));
   });
 
   it('shows a clear DEMO banner for demo reports', async () => {

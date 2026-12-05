@@ -29,7 +29,9 @@ const LEVEL_META = {
 
 function formatTime(iso) {
   if (!iso) return 'Unavailable';
-  return new Date(iso).toLocaleString([], {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return 'Unavailable';
+  return date.toLocaleString([], {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -37,11 +39,18 @@ function formatTime(iso) {
   });
 }
 
+/** Renders a numeric reading, or an en dash when the API did not send one. */
+function formatReading(value) {
+  return value === null || value === undefined || value === '' || !Number.isFinite(Number(value)) ? '–' : String(value);
+}
+
 export default function AreaForecast({ forecast, loading = false, error = '' }) {
   const [playIndex, setPlayIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
 
-  const hourly = forecast?.weather?.available ? forecast.weather.hourly.slice(0, 12) : [];
+  // `weather.available` can be true while `hourly` is missing or malformed (partial upstream response).
+  const rawHourly = forecast?.weather?.available ? forecast.weather.hourly : null;
+  const hourly = Array.isArray(rawHourly) ? rawHourly.filter(Boolean).slice(0, 12) : [];
 
   useEffect(() => {
     setPlayIndex(0);
@@ -134,7 +143,7 @@ export default function AreaForecast({ forecast, loading = false, error = '' }) 
             {weather?.available ? (
               <>
                 <p className="mt-1 font-semibold text-foreground">
-                  {weather.summary.next_3h_mm} mm (next 3 h) · {weather.summary.next_6h_mm} mm (next 6 h)
+                  {formatReading(weather.summary?.next_3h_mm)} mm (next 3 h) · {formatReading(weather.summary?.next_6h_mm)} mm (next 6 h)
                 </p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   Source: {weather.source} · Fetched {formatTime(weather.fetched_at)}
@@ -160,8 +169,10 @@ export default function AreaForecast({ forecast, loading = false, error = '' }) 
                 {activeHour && (
                   <span className="text-primary">
                     {new Date(activeHour.valid_for).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })} —{' '}
-                    {activeHour.precipitation_mm} mm
-                    {activeHour.probability_pct !== null ? ` (${activeHour.probability_pct}% prob.)` : ''}
+                    {formatReading(activeHour.precipitation_mm)} mm
+                    {activeHour.probability_pct !== null && activeHour.probability_pct !== undefined
+                      ? ` (${activeHour.probability_pct}% prob.)`
+                      : ''}
                   </span>
                 )}
               </span>
@@ -200,8 +211,8 @@ export default function AreaForecast({ forecast, loading = false, error = '' }) 
           {marine?.available ? (
             <>
               <p className="mt-1 text-sm font-medium text-foreground">
-                Current: {marine.summary.current_sea_level_m} m · Peak (24 h): {marine.summary.peak_sea_level_m} m
-                {marine.summary.elevated_coastal_tide ? ' (elevated tide window)' : ''}
+                Current: {formatReading(marine.summary?.current_sea_level_m)} m · Peak (24 h): {formatReading(marine.summary?.peak_sea_level_m)} m
+                {marine.summary?.elevated_coastal_tide ? ' (elevated tide window)' : ''}
               </p>
               <p className="mt-0.5 text-xs text-muted-foreground">
                 Source: {marine.source} · Fetched {formatTime(marine.fetched_at)}
