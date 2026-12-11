@@ -2,7 +2,7 @@ name: FloodRoute CI
 
 on:
   push:
-    branches: [main, develop, phase6-7-pilot]
+    branches: [main, develop, phase6-7-pilot, admin-auth-hardening]
   pull_request:
     branches: [main, develop]
 
