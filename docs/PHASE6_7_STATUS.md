@@ -1,100 +1,76 @@
 # FloodRoute Phase 6–7 delivery status
 
 Branch: `phase6-7-pilot`
+PR: https://github.com/MohammadFaisalpass/Floodroute/pull/1
 
 ## Implemented in this branch
 
 ### Existing foundations retained
-- OSRM route alternatives, geometry and flood-report matching/risk ranking are already present in the route service and Routes page.
-- Supabase Broadcast refresh hints and a 60-second polling fallback already exist for map reports.
-- The existing route planner already shows travel mode, route comparison and reported hazards. It must remain advisory: lower reported risk is not a safety guarantee.
+- OSRM route alternatives, geometry and flood-report matching/risk ranking are present in the route service and Routes page.
+- Supabase Broadcast refresh hints and a 60-second polling fallback exist for map reports.
+- Route planning is advisory only; lower reported risk is not a safety guarantee.
 
-### New Phase 6/7 code
-- Verified-place directory endpoint: `GET /api/places?type=shelter|hospital`; it filters strictly to `is_verified=true` and returns source and last verification metadata.
-- Authenticated SOS demo endpoint: `POST /api/sos/simulate`; it writes a private demo record only and explicitly confirms that no emergency service, email or SMS was contacted.
-- Admin authorization middleware checks `profiles.role='admin'` in the database for every protected request. Client route visibility is not authorization.
-- Admin endpoints provide real-report overview, approximate report-density cells, 14-day trends, moderation, verified-place curation and isolated simulation creation.
-- Moderation uses a service-role-only SQL function to update the report and append moderation/audit records in one transaction.
-- Simulation scenarios are stored separately in `simulation_scenarios`; they do not create or modify public reports.
-- Report creation accepts an `Idempotency-Key`; the database unique index and server replay lookup prevent duplicate inserts for repeated offline sync attempts by the same user.
-- IndexedDB offline report drafts persist text and photo blobs and display pending/synced/failed states. Drafts sync after reconnection with the same key.
-- Exact-viewport public nearby-report snapshots are cached in IndexedDB (bounded to ten snapshots). Offline fallback is marked stale and explicitly warns that routes cannot be considered live.
-- PWA manifest, icon, production service worker and offline banner are included. The worker caches the app shell/static assets but does not cache auth, routes, API responses or map tiles.
+### Phase 6/7 application features
+- Verified-place directory endpoint: `GET /api/places?type=shelter|hospital`; only verified records are returned with source and last-verification metadata.
+- Authenticated SOS simulation: `POST /api/sos/simulate`; stores a private demo event and explicitly confirms that no emergency service, email or SMS was contacted.
+- Admin authorization checks `profiles.role='admin'` in the database on every protected request.
+- Admin overview, report-density cells, 14-day trends, moderation, verified-place curation and isolated simulation controls.
+- Moderation uses a service-role-only SQL function to update the report and append moderation/audit records atomically.
+- Simulation scenarios are separate from public reports and do not contaminate live map/routing queries.
+- Report creation supports `Idempotency-Key`; the unique index and replay lookup prevent duplicate offline submissions.
+- IndexedDB offline report drafts preserve text/photo blobs and pending/synced/failed states.
+- Exact-viewport report snapshots are cached with stale-data warnings. Offline routing and offline map tiles are deliberately unsupported.
+- PWA manifest, service worker, app-shell/static caching and offline status UI are included.
 
-## Database migrations
+## Live Supabase verification (2026-12-11)
 
-The previously missing Phase 3 migration has now been reconstructed from `docs/PHASE3.md` and the active API contract:
-`supabase/migrations/20261114000000_phase3_lifecycle_map.sql`
+Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY.
 
-Phase 5 hardening is checked in as:
-`supabase/migrations/20261205000000_phase5_hardening.sql`
+- Phase 6/7 foundation and public-data/RPC hardening are recorded in Supabase migration history.
+- Public report view hardening is recorded as `secure_public_report_views_and_search_paths`.
+- All 14 public tables currently have RLS enabled.
+- `public_reports` is now `security_invoker=true`; its anonymous base-table grants are restricted to map-safe columns and its RLS policy limits rows to non-demo, non-pending/non-rejected reports observed in the 24-hour view window.
+- The photo-path boolean is computed by a tightly scoped function in the non-exposed `private` schema. Anonymous clients cannot select `reports.description` or `reports.photo_path`.
+- `report_verification_counts` is invoker-security and is no longer readable by anon/authenticated roles; service_role retains access.
+- Lifecycle functions now have an empty, fixed search_path.
+- Supabase security audit: 0 critical findings; 1 warning remains (Auth leaked-password protection is disabled).
+- Existing reports: 9 non-demo rows preserved; 0 demo rows. Latest observation is 2026-12-06, so the live 24-hour public map currently has 0 rows. This is expected under the lifecycle filter, not a query failure.
+- Storage bucket `report-photos` is private, limited to JPEG/PNG/WebP and 5 MB; existing policies restrict read/upload/delete to each user's own folder.
 
-Phase 6/7 migration:
-`supabase/migrations/20261211000000_phase6_verified_places_admin_sos_simulation.sql`
+### Migration history caveat
+Phase 3/4/5 objects are present in the live schema, but their original migration versions are not present in the current Supabase migration ledger. Do not blindly re-run reconstructed Phase 3/4/5 migrations on production. Reconcile the historical migration ledger against the live schema using a reviewed baseline/repair plan before any future production migration rollout.
 
-It is additive and preserves existing report rows. It adds an idempotency column/index and the verified places, moderation, SOS demo, simulation and audit tables. It also adds database-backed admin role checking and an atomic moderation function.
+## CI
+The two GitHub Actions runs for the current security-fix commit completed successfully. The workflow's Test and Build job passed, including tests and frontend production build.
 
-**Do not run this migration yet unless all prerequisite migrations have been applied and verified.** It has a preflight guard requiring:
-- `public.reports`, `public.profiles`, and Phase 3 `public.public_reports`
-- Phase 4 `public.report_verifications` and `public.reporter_trust`
-- Phase 5 `public.prune_stale_forecasts(integer)`
+## Remaining production/pilot gates
 
-The earlier Supabase hardening error reported that several of these objects were missing. Apply and verify Phase 3, Phase 4, Phase 5, then Phase 5 hardening in order first. Compare the reports fingerprint before and after every schema change. The operator's latest pre-check showed 9 non-demo approved reports; preserve all 9.
-
-After prerequisites pass:
-1. Back up/export the production database.
-2. Apply Phase 3 → Phase 4 → Phase 5 → Phase 5 hardening → Phase 6/7 in order, checking the report fingerprint after each migration.
-3. Verify the five new tables, RLS policies, `reports.idempotency_key`, unique index and admin function grants.
-4. Add at least one genuinely verified facility with authoritative source evidence and a current `last_verified_at`. Do not seed guessed shelter/hospital locations.
-5. Confirm the current operator's `profiles.role` is `admin` through a trusted database administrator workflow; never expose role editing to ordinary users.
-
-## Environment variables
-
-No new secret is required by this implementation. Existing server variables remain required:
-- `SUPABASE_URL`
-- `SUPABASE_ANON_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY` (server only; never expose to Vite/client)
-- `CLIENT_ORIGIN`
-- optional `OSRM_BASE_URL`, `OSRM_TIMEOUT_MS`
-
-Client:
-- `VITE_API_URL` points to the deployed Express API.
-- Existing Supabase public URL/anon-key Vite settings remain required for login.
-
-## Commands
-
-From repository root:
-```bash
-npm ci
-npm test
-npm run build
-```
-
-The server and client also expose their own `test` and `build` scripts. Use Node `>=20.19.0`.
-
-## Not yet verified / remaining pilot gates
-
-- This branch has not been run in a local container or against the user's Supabase project; no build/test result is claimed here.
-- No authoritative shelter/hospital directory data has been supplied or inserted. Empty directory is intentional until verified records exist.
-- Real-phone install, offline/reconnect, IndexedDB quota, photo persistence, duplicate retry, and slow-network checks are still required.
-- The admin heatmap is a coarse report-density aggregation, not a geographic flood-extent model. Admin trend/heatmap queries are capped for pilot use and should be moved to SQL aggregate functions for scale.
-- The admin UI exposes protected aggregates, report moderation actions, verified-facility curation, and simulation create/activate/deactivate controls. End-to-end tests and a live admin-role verification remain required.
-- PWA caches the shell and exact-view report snapshots; offline routing and offline map tiles are deliberately not supported.
-- SOS is a stored demo event only, not an emergency service.
-- Public routing provider quotas/terms, backup/restore, account deletion/data retention, Supabase Storage RLS, and Vercel production deployment must be reviewed before opening a public pilot.
-- Do not merge into `main` or deploy as a production release until the database prerequisites, CI, build, manual checklist and Chattogram pilot pass.
+- Assign exactly one trusted operator account the `admin` role using a database-admin workflow. Current live profiles: 2 citizens, 0 admins. Do not expose role editing to normal users.
+- Confirm the intended operator account identity before changing its role.
+- Add verified shelters/hospitals only after authoritative source evidence and a current verification timestamp are available. No guessed facilities have been seeded; directory is empty until verified data is supplied.
+- Enable Supabase Auth leaked-password protection in the project Auth settings.
+- Run deployed Vercel API/frontend smoke tests; deployment status cannot be inferred from GitHub CI.
+- Test non-admin 403 and admin moderation/verified-place/simulation endpoints end-to-end with real sessions.
+- Test SOS demo response and confirm no real notification provider is called.
+- Test repeated idempotency key, offline draft reload, photo persistence, reconnect sync, and duplicate prevention on a real phone.
+- Rehearse backup/restore; review provider quotas/terms, data retention/account deletion, Storage policies, and Chattogram pilot procedures.
+- Keep route warnings visible: reported hazards are incomplete observations, never a safety guarantee.
 
 ## Manual acceptance checklist
 
-- [ ] Phase 3/4/5 + Phase 5 hardening migrations verified and report fingerprint unchanged.
-- [ ] Phase 6/7 migration applied; RLS/grants/function permissions reviewed.
-- [ ] Verified places endpoint returns only records with source and verification date.
-- [ ] SOS demo response says no message sent; no email/SMS provider configured or invoked.
-- [ ] Non-admin user receives 403 from every `/api/admin/*` endpoint, even when calling it directly.
-- [ ] Admin moderation creates an audit record atomically and cannot mutate demo reports.
-- [ ] Simulation scenarios remain separate from real report/map/route queries.
-- [ ] Repeated idempotency key returns the original report and does not create a second row.
-- [ ] Offline report draft survives reload, then syncs once after reconnect.
-- [ ] Offline/old-data warning is visible; route planning is unavailable when offline.
-- [ ] Install PWA on Android/iOS supported browser and test a slower connection.
-- [ ] Run full CI, production build, security review, backup/restore rehearsal and Chattogram pilot.
+- [x] Phase 6/7 tables and RLS policies exist.
+- [x] Public report view no longer has a critical security-definer-view finding.
+- [x] Anonymous report access is limited to map-safe columns and eligible non-demo rows.
+- [x] All 14 public tables have RLS enabled.
+- [x] Existing 9 real reports preserved; no demo reports added.
+- [x] Current security-fix commit CI and production frontend build passed.
+- [ ] Admin account confirmed and role assigned.
+- [ ] Verified facility records added from authoritative sources.
+- [ ] Verified-place endpoint checked with real data.
+- [ ] SOS demo, moderation, and non-admin 403 tested end-to-end.
+- [ ] Offline queue and PWA tested on real phone/reconnect.
+- [ ] Vercel production smoke tests and backup/restore rehearsal completed.
+- [ ] Auth leaked-password protection enabled.
+- [ ] Chattogram pilot acceptance completed.
+
+Do not merge to `main` or call this production-ready until the remaining gates above pass.
