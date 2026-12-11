@@ -85,6 +85,7 @@ export default function AdminPage() {
   }
 
   const counts = data?.report_counts ?? {};
+  if (!auth?.user) return <div className="mx-auto max-w-xl space-y-3 rounded-xl border p-6"><h1 className="text-2xl font-bold">Administrator access</h1><p className="text-sm text-muted-foreground">Sign in through the dedicated administrator portal to review reports and manage users.</p><a href="/admin/login" className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Administrator login</a></div>;
   return (
     <div className="space-y-4 fr-enter">
       <div>
