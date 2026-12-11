@@ -2,9 +2,11 @@ import { Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { requireAdmin } from '../middleware/requireAdmin.js';
 import { phase6Service } from '../services/phase6.service.js';
+import userManagementRoutes from './admin.users.routes.js';
 
 const router = Router();
 router.use(requireAuth, requireAdmin);
+router.use('/users', userManagementRoutes);
 
 router.get('/moderation', async (_req, res, next) => {
   try { return res.json({ reports: await phase6Service.getModerationQueue() }); }
