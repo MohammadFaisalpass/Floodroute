@@ -16,6 +16,7 @@ import { buildMarkerSvg } from '../lib/markerSvg.js';
 import { SEV_STYLE } from '../lib/severity.js';
 import { submitReport } from '../lib/api.js';
 import { supabase } from '../lib/supabaseClient.js';
+import { enqueueReportDraft, listReportDrafts, syncQueuedReports } from '../lib/offlineQueue.js';
 
 const DEPTHS = [
   { value: 'ankle', label: 'Ankle deep', hint: 'Up to about 15 cm' },
@@ -54,7 +55,28 @@ export default function Report() {
   const [submitting, setSubmitting] = useState(false);
   const [progress, setProgress] = useState(0);
   const [created, setCreated] = useState(null);
+  const [queuedDraft, setQueuedDraft] = useState(null);
+  const [queueSummary, setQueueSummary] = useState({ pending: 0, failed: 0 });
   const fileInputRef = useRef(null);
+
+  useEffect(() => {
+    let active = true;
+    const refreshQueue = async () => {
+      try {
+        const drafts = await listReportDrafts();
+        if (active) setQueueSummary({ pending: drafts.filter((d) => d.status === 'pending').length, failed: drafts.filter((d) => d.status === 'failed').length });
+      } catch { /* IndexedDB may be unavailable in private browsing. */ }
+    };
+    const sync = async () => {
+      if (!navigator.onLine || !supabase) return;
+      const { data } = await supabase.auth.getSession();
+      if (data.session?.access_token) await syncQueuedReports(data.session.access_token);
+      await refreshQueue();
+    };
+    refreshQueue();
+    window.addEventListener('online', sync);
+    return () => { active = false; window.removeEventListener('online', sync); };
+  }, []);
 
   // Free the preview object URL when it changes or on unmount.
   useEffect(() => () => { if (photoPreview) URL.revokeObjectURL(photoPreview); }, [photoPreview]);
@@ -155,18 +177,26 @@ export default function Report() {
     setSubmitting(true);
     setProgress(0);
     try {
+      const reportFields = {
+        latitude: location.lat,
+        longitude: location.lng,
+        depth_category: depth,
+        description: description.trim(),
+        observed_at: new Date(observedAt).toISOString(),
+        confirm_duplicate: confirmDuplicate ? 'true' : undefined,
+      };
+      if (!navigator.onLine) {
+        const draft = await enqueueReportDraft({ fields: reportFields, photo });
+        setQueuedDraft(draft);
+        const drafts = await listReportDrafts();
+        setQueueSummary({ pending: drafts.filter((d) => d.status === 'pending').length, failed: drafts.filter((d) => d.status === 'failed').length });
+        return;
+      }
       const { status, body } = await submitReport({
         accessToken,
         photo,
         onProgress: setProgress,
-        fields: {
-          latitude: location.lat,
-          longitude: location.lng,
-          depth_category: depth,
-          description: description.trim(),
-          observed_at: new Date(observedAt).toISOString(),
-          confirm_duplicate: confirmDuplicate ? 'true' : undefined,
-        },
+        fields: reportFields,
       });
 
       if (status === 201) {
@@ -198,11 +228,31 @@ export default function Report() {
 
   function resetForm() {
     setCreated(null);
+    setQueuedDraft(null);
     setDepth('');
     setDescription('');
     setObservedAt(toLocalInputValue(new Date()));
     clearPhoto();
     setProgress(0);
+  }
+
+  if (queuedDraft) {
+    return (
+      <div className="mx-auto max-w-xl">
+        <Card role="status" className="border-amber-500/50">
+          <CardHeader>
+            <CardTitle>Report saved on this device</CardTitle>
+            <CardDescription>Your draft is pending and has not been published. When the connection returns, FloodRoute will retry with the same idempotency key to avoid duplicate records.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Badge variant="outline">PENDING · {queueSummary.pending}</Badge>
+            <p className="text-xs text-muted-foreground">Keep this browser's site data until synchronization completes. This is not yet a submitted flood report.</p>
+            <Button type="button" variant="outline" onClick={resetForm}>Create another report</Button>
+            <Button asChild><Link to="/map">Back to map</Link></Button>
+          </CardContent>
+        </Card>
+      </div>
+    );
   }
 
   if (created) {
@@ -247,7 +297,7 @@ export default function Report() {
       <MissionHeader
         eyebrow="Flood Incident Center · Bangladesh"
         title="Report flooding"
-        description="Reports are community observations, not official warnings. In an emergency, call your local emergency number."
+        description={`Reports are community observations, not official warnings. Offline drafts pending: ${queueSummary.pending}; failed: ${queueSummary.failed}. In an emergency, call your local emergency number.`}
       />
 
       <form onSubmit={(e) => { e.preventDefault(); send(); }} noValidate className="grid items-start gap-5 lg:grid-cols-12">

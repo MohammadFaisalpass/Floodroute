@@ -1,0 +1,38 @@
+import { Router } from 'express';
+import { requireAuth } from '../middleware/requireAuth.js';
+import { requireAdmin } from '../middleware/requireAdmin.js';
+import { phase6Service } from '../services/phase6.service.js';
+
+const router = Router();
+router.use(requireAuth, requireAdmin);
+
+router.get('/overview', async (_req, res, next) => {
+  try { return res.json(await phase6Service.getAdminOverview()); }
+  catch (error) { return next(error); }
+});
+
+router.post('/reports/:id/moderate', async (req, res, next) => {
+  try {
+    const { action, note } = req.body ?? {};
+    if (!['approve', 'reject', 'clear'].includes(action) || (note != null && (typeof note !== 'string' || note.length > 500))) {
+      return res.status(400).json({ error: 'validation_error', message: 'Provide a valid moderation action and optional note (max 500 characters).' });
+    }
+    return res.json(await phase6Service.moderate({ actorId: req.auth.user.id, reportId: req.params.id, action, note }));
+  } catch (error) { return next(error); }
+});
+
+router.post('/simulations', async (req, res, next) => {
+  try {
+    const { name, scenario_type: scenarioType, area_name: areaName, payload, active } = req.body ?? {};
+    if (typeof name !== 'string' || name.trim().length < 2 || typeof areaName !== 'string' || !areaName.trim()) {
+      return res.status(400).json({ error: 'validation_error', message: 'Scenario name and area name are required.' });
+    }
+    if (payload != null && (typeof payload !== 'object' || Array.isArray(payload))) {
+      return res.status(400).json({ error: 'validation_error', message: 'payload must be an object.' });
+    }
+    const scenario = await phase6Service.setSimulation({ actorId: req.auth.user.id, name: name.trim(), scenarioType, areaName: areaName.trim(), payload, active });
+    return res.status(201).json({ scenario, simulation: true, public_reports_affected: false });
+  } catch (error) { return next(error); }
+});
+
+export default router;

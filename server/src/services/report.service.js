@@ -82,8 +82,16 @@ export function createReportService({
      * RLS and storage policies are enforced, not bypassed.
      * Returns { report } or { duplicate } (when a very similar report was just submitted).
      */
-    async createReport({ user, token, input, file }) {
+    async createReport({ user, token, input, file, idempotencyKey = null }) {
       const client = userClientFor(token);
+
+      // Idempotent replay: return the first successful report for this user's client key.
+      if (idempotencyKey) {
+        const { data: prior, error: priorError } = await client.from('reports')
+          .select(RETURN_COLUMNS).eq('user_id', user.id).eq('idempotency_key', idempotencyKey).maybeSingle();
+        if (priorError) throw priorError;
+        if (prior) return { report: toApiReport(prior, null, now()), replayed: true };
+      }
 
       if (!input.confirm_duplicate) {
         const existing = await findNearbyRecentReport(client, user.id, input);
@@ -114,12 +122,18 @@ export function createReportService({
           description: input.description,
           observed_at: input.observed_at,
           photo_path: photoPath,
+          idempotency_key: idempotencyKey,
         })
         .select(RETURN_COLUMNS)
         .single();
 
       if (error) {
         if (photoPath) await client.storage.from(PHOTO_BUCKET).remove([photoPath]).catch(() => {});
+        if (error.code === '23505' && idempotencyKey) {
+          const { data: prior } = await client.from('reports').select(RETURN_COLUMNS)
+            .eq('user_id', user.id).eq('idempotency_key', idempotencyKey).maybeSingle();
+          if (prior) return { report: toApiReport(prior, null, now()), replayed: true };
+        }
         if (error.code === '42501') {
           throw new ServiceError(403, 'forbidden', 'You are not allowed to create this report.');
         }

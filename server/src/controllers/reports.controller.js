@@ -38,6 +38,7 @@ export function createReportsController(service, queryService) {
           token: req.auth.token,
           input: value,
           file: req.file ?? null,
+          idempotencyKey: req.get('Idempotency-Key') || null,
         });
 
         if (result.duplicate) {
@@ -50,7 +51,7 @@ export function createReportsController(service, queryService) {
           });
         }
 
-        return res.status(201).json({ report: result.report });
+        return res.status(result.replayed ? 200 : 201).json({ report: result.report, replayed: Boolean(result.replayed) });
       } catch (err) {
         return next(err);
       }
