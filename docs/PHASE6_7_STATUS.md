@@ -15,7 +15,7 @@ PR: https://github.com/MohammadFaisalpass/Floodroute/pull/1
 - Authenticated SOS simulation: `POST /api/sos/simulate`; stores a private demo event and explicitly confirms that no emergency service, email or SMS was contacted.
 - Admin authorization checks `profiles.role='admin'` in the database on every protected request.
 - Admin overview, report-density cells, 14-day trends, moderation, verified-place curation and isolated simulation controls.
-- Dedicated `/admin/login` entry checks the signed-in user's `profiles.role` before allowing the admin login flow to continue; `/admin` directs signed-out users to this portal.
+- Dedicated `/admin/login` entry verifies the signed-in user's `profiles.role`; an existing Citizen session is denied without being signed out. `/admin` also checks the database role before rendering protected UI, while server-side authorization remains authoritative.
 - Admin user management: list users, invite by email with Citizen/Admin role, promote/demote users, and disable accounts without deleting report history. Self-demotion/self-disable and disabling/demoting the last active admin are blocked; user changes write to `audit_logs`.
 - Moderation, verified-place creation, and simulation create/activate/deactivate now use service-role-only SQL RPCs that write the change and its audit event atomically.
 - Simulation scenarios are separate from public reports and do not contaminate live map/routing queries.
@@ -32,11 +32,12 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 - Public report view hardening is recorded as `secure_public_report_views_and_search_paths`.
 - Atomic admin curation/simulation RPCs are recorded as `atomic_admin_curation_simulation`.
 - All 14 public tables currently have RLS enabled.
+- Supabase performance-advisor foreign-key warnings were resolved with seven additive indexes in migration `20261211151016_index_uncovered_foreign_keys`; no existing rows were changed.
 - `public_reports` is now `security_invoker=true`; its anonymous base-table grants are restricted to map-safe columns and its RLS policy limits rows to non-demo, non-pending/non-rejected reports observed in the 24-hour view window.
 - The photo-path boolean is computed by a tightly scoped function in the non-exposed `private` schema. Anonymous clients cannot select `reports.description` or `reports.photo_path`.
 - `report_verification_counts` is invoker-security and is no longer readable by anon/authenticated roles; service_role retains access.
 - Lifecycle functions now have an empty, fixed search_path.
-- Supabase security audit: 0 critical findings; 1 warning remains (Auth leaked-password protection is disabled).
+- Supabase security audit: 0 critical findings; 1 warning remains (Auth leaked-password protection is disabled). Performance advisor no longer reports unindexed foreign keys; it reports unused-index INFO notices on this low-traffic database.
 - Existing reports: 9 non-demo rows preserved; 0 demo rows. Latest observation is 2026-12-06, so the live 24-hour public map currently has 0 rows. This is expected under the lifecycle filter, not a query failure.
 - Storage bucket `report-photos` is private, limited to JPEG/PNG/WebP and 5 MB; existing policies restrict read/upload/delete to each user's own folder.
 - Two public hospital records were inserted from the official DGHS Facility Registry, with source URLs, coordinates and verification timestamps: Chattogram 250 bed General Hospital and Chattogram Medical College Hospital. Anonymous read access was tested. No shelter records were guessed or seeded.
@@ -44,7 +45,7 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 - Added `supabase/tests/phase6_security_check.sql`; its assertions were also executed against the live project and passed.
 
 ### Migration history caveat
-Phase 3/4/5 objects are present in the live schema, but their original migration versions are not present in the current Supabase migration ledger. Do not blindly re-run reconstructed Phase 3/4/5 migrations on production. Reconcile the historical migration ledger against the live schema using a reviewed baseline/repair plan before any future production migration rollout.
+The live ledger contains four earlier Phase 6/7 entries plus the new `20261211151016` index migration. Several ledger versions do not match source-file timestamps, one recorded migration has no corresponding source file, and Phase 1/3/4/5 historical versions are absent even though their schema objects exist. Do not replay those migrations or insert ledger versions by hand. See `docs/MIGRATION_LEDGER_RECONCILIATION.md` for the exact ledger, known source mismatches and safe CLI repair plan.
 
 ## CI
 The Phase 6 atomic-admin service tests passed in an earlier CI run. Admin portal/user-management additions are under CI validation; Vercel preview builds are currently being rate-limited by the account build-rate limit.
@@ -77,7 +78,10 @@ The Phase 6 atomic-admin service tests passed in an earlier CI run. Admin portal
 - [x] Security-fix commit CI and frontend production build passed.
 - [x] Existing `hi` account confirmed as Admin; `touhid` remains Citizen.
 - [x] Dedicated admin login route and Admin user-management UI/API added to the pilot branch.
+- [x] Existing Citizen sessions denied by the Admin login and dashboard UI gates; regression tests added.
+- [x] Seven missing foreign-key indexes added and verified; unindexed-FK performance warnings cleared.
 - [ ] Verify user invite, role changes, account disable and audit records with a live Admin session.
+- [ ] Verify Admin/Citizen role-gate regression tests pass in GitHub Actions after PR #2.
 - [ ] Verified shelter records added from authoritative sources.
 - [ ] SOS demo, moderation, and non-admin 403 tested end-to-end.
 - [ ] Offline queue and PWA tested on real phone/reconnect.
