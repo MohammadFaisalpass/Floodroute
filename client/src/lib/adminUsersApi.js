@@ -13,3 +13,5 @@ export const listAdminUsers = (token) => request('', token);
 export const inviteAdminUser = (token, payload) => request('/invite', token, { method: 'POST', body: JSON.stringify(payload) });
 export const updateAdminUserRole = (token, id, role) => request(`/${encodeURIComponent(id)}/role`, token, { method: 'PATCH', body: JSON.stringify({ role }) });
 export const disableAdminUser = (token, id) => request(`/${encodeURIComponent(id)}`, token, { method: 'DELETE' });
+
+export const enableAdminUser = (token, id) => request(`/${encodeURIComponent(id)}/enable`, token, { method: 'POST' });
