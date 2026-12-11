@@ -86,7 +86,8 @@ GitHub Actions Test and Build passed for the Admin hardening branch (run 92): se
 - [x] Lazy-loaded major routes to reduce initial bundle size.
 - [x] GitHub Actions Test and Build passed on Admin hardening branch.
 - [ ] Verify user invite, role changes, account disable and audit records with a live Admin session.
-- [ ] Merge PR #2 after successful CI; deploy when Vercel's daily deployment quota resets.
+- [x] PR #2 merged to `main` after GitHub Actions Test and Build passed twice on the tested code head.
+- [ ] Deploy frontend and API from current `main` after Vercel's daily deployment quota resets; run production smoke tests.
 - [ ] Verified shelter records added from authoritative sources.
 - [ ] SOS demo, moderation, and non-admin 403 tested end-to-end.
 - [ ] Offline queue and PWA tested on real phone/reconnect.
