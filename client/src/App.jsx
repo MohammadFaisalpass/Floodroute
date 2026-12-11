@@ -1,11 +1,11 @@
-import { Component } from 'react';
+import { Component, lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
 import AppLayout from './components/shell/AppLayout.jsx';
 import AuthLayout from './components/shell/AuthLayout.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import Home from './pages/Home.jsx';
-import PlacesPage from './pages/PlacesPage.jsx';
-import AdminPage from './pages/AdminPage.jsx';
+const PlacesPage = lazy(() => import('./pages/PlacesPage.jsx'));
+const AdminPage = lazy(() => import('./pages/AdminPage.jsx'));
 import NotFoundPage from './pages/NotFoundPage.jsx';
 // Phase 2 pages (replace the Phase 1 placeholders ReportPage and LoginPage)
 import Login from './pages/Login.jsx';
@@ -13,10 +13,15 @@ import Signup from './pages/Signup.jsx';
 import Report from './pages/Report.jsx';
 import ReportDetail from './pages/ReportDetail.jsx';
 // Phase 3 page (replaces the Phase 1 placeholder MapPage)
-import LiveMapPage from './pages/Map.jsx';
+const LiveMapPage = lazy(() => import('./pages/Map.jsx'));
 // Phase 4 page (replaces the Phase 1 placeholder RoutesPage)
-import RoutesComparisonPage from './pages/Routes.jsx';
-import Dashboard from './pages/Dashboard.jsx';
+const RoutesComparisonPage = lazy(() => import('./pages/Routes.jsx'));
+const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
+
+function PageLoading() {
+  return <p role="status" className="p-6 text-center text-sm text-muted-foreground">Loading FloodRoute module…</p>;
+}
+
 
 class RouteErrorBoundary extends Component {
   constructor(props) {
@@ -49,12 +54,12 @@ export default function App() {
           path="dashboard"
           element={
             <RouteErrorBoundary>
-              <Dashboard />
+              <Suspense fallback={<PageLoading />}><Dashboard /></Suspense>
             </RouteErrorBoundary>
           }
         />
         {/* The public map stays open to everyone: no ProtectedRoute here. */}
-        <Route path="map" element={<RouteErrorBoundary><LiveMapPage /></RouteErrorBoundary>} />
+        <Route path="map" element={<RouteErrorBoundary><Suspense fallback={<PageLoading />}><LiveMapPage /></Suspense></RouteErrorBoundary>} />
         {/* Only submitting a report requires an account. */}
         <Route
           path="report"
@@ -65,10 +70,10 @@ export default function App() {
           }
         />
         <Route path="reports/:id" element={<ReportDetail />} />
-        <Route path="routes" element={<RoutesComparisonPage />} />
-        <Route path="places" element={<RouteErrorBoundary><PlacesPage /></RouteErrorBoundary>} />
+        <Route path="routes" element={<Suspense fallback={<PageLoading />}><RoutesComparisonPage /></Suspense>} />
+        <Route path="places" element={<RouteErrorBoundary><Suspense fallback={<PageLoading />}><PlacesPage /></Suspense></RouteErrorBoundary>} />
         {/* Placeholder only. Route protection is added in a later phase. */}
-        <Route path="admin" element={<AdminPage />} />
+        <Route path="admin" element={<Suspense fallback={<PageLoading />}><AdminPage /></Suspense>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
 
