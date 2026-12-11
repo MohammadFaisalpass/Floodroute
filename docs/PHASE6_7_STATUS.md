@@ -36,18 +36,19 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 - Supabase security audit: 0 critical findings; 1 warning remains (Auth leaked-password protection is disabled).
 - Existing reports: 9 non-demo rows preserved; 0 demo rows. Latest observation is 2026-12-06, so the live 24-hour public map currently has 0 rows. This is expected under the lifecycle filter, not a query failure.
 - Storage bucket `report-photos` is private, limited to JPEG/PNG/WebP and 5 MB; existing policies restrict read/upload/delete to each user's own folder.
+- Two public hospital records were inserted from the official DGHS Facility Registry, with source URLs, coordinates and verification timestamps: Chattogram 250 bed General Hospital and Chattogram Medical College Hospital. Anonymous read access was tested. No shelter records were guessed or seeded.
 
 ### Migration history caveat
 Phase 3/4/5 objects are present in the live schema, but their original migration versions are not present in the current Supabase migration ledger. Do not blindly re-run reconstructed Phase 3/4/5 migrations on production. Reconcile the historical migration ledger against the live schema using a reviewed baseline/repair plan before any future production migration rollout.
 
 ## CI
-The two GitHub Actions runs for the current security-fix commit completed successfully. The workflow's Test and Build job passed, including tests and frontend production build.
+The GitHub Actions Test and Build job passed for the security-fix commit, including tests and frontend production build. A subsequent documentation-only commit has a new workflow run pending.
 
 ## Remaining production/pilot gates
 
 - Assign exactly one trusted operator account the `admin` role using a database-admin workflow. Current live profiles: 2 citizens, 0 admins. Do not expose role editing to normal users.
 - Confirm the intended operator account identity before changing its role.
-- Add verified shelters/hospitals only after authoritative source evidence and a current verification timestamp are available. No guessed facilities have been seeded; directory is empty until verified data is supplied.
+- Add cyclone/flood shelters only after authoritative source evidence and a current verification timestamp are available.
 - Enable Supabase Auth leaked-password protection in the project Auth settings.
 - Run deployed Vercel API/frontend smoke tests; deployment status cannot be inferred from GitHub CI.
 - Test non-admin 403 and admin moderation/verified-place/simulation endpoints end-to-end with real sessions.
@@ -63,10 +64,11 @@ The two GitHub Actions runs for the current security-fix commit completed succes
 - [x] Anonymous report access is limited to map-safe columns and eligible non-demo rows.
 - [x] All 14 public tables have RLS enabled.
 - [x] Existing 9 real reports preserved; no demo reports added.
-- [x] Current security-fix commit CI and production frontend build passed.
+- [x] Two verified public hospitals added from DGHS registry.
+- [x] Anonymous verified-place read tested.
+- [x] Security-fix commit CI and frontend production build passed.
 - [ ] Admin account confirmed and role assigned.
-- [ ] Verified facility records added from authoritative sources.
-- [ ] Verified-place endpoint checked with real data.
+- [ ] Verified shelter records added from authoritative sources.
 - [ ] SOS demo, moderation, and non-admin 403 tested end-to-end.
 - [ ] Offline queue and PWA tested on real phone/reconnect.
 - [ ] Vercel production smoke tests and backup/restore rehearsal completed.
