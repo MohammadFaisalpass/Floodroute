@@ -28,6 +28,7 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 
 - Phase 6/7 foundation and public-data/RPC hardening are recorded in Supabase migration history.
 - Public report view hardening is recorded as `secure_public_report_views_and_search_paths`.
+- Atomic admin curation/simulation RPCs are recorded as `atomic_admin_curation_simulation`.
 - All 14 public tables currently have RLS enabled.
 - `public_reports` is now `security_invoker=true`; its anonymous base-table grants are restricted to map-safe columns and its RLS policy limits rows to non-demo, non-pending/non-rejected reports observed in the 24-hour view window.
 - The photo-path boolean is computed by a tightly scoped function in the non-exposed `private` schema. Anonymous clients cannot select `reports.description` or `reports.photo_path`.
@@ -38,12 +39,13 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 - Storage bucket `report-photos` is private, limited to JPEG/PNG/WebP and 5 MB; existing policies restrict read/upload/delete to each user's own folder.
 - Two public hospital records were inserted from the official DGHS Facility Registry, with source URLs, coordinates and verification timestamps: Chattogram 250 bed General Hospital and Chattogram Medical College Hospital. Anonymous read access was tested. No shelter records were guessed or seeded.
 - Atomic admin RPCs were applied and verified: anon/authenticated cannot execute them; service_role can. All have fixed search_path.
+- Added `supabase/tests/phase6_security_check.sql`; its assertions were also executed against the live project and passed.
 
 ### Migration history caveat
 Phase 3/4/5 objects are present in the live schema, but their original migration versions are not present in the current Supabase migration ledger. Do not blindly re-run reconstructed Phase 3/4/5 migrations on production. Reconcile the historical migration ledger against the live schema using a reviewed baseline/repair plan before any future production migration rollout.
 
 ## CI
-The GitHub Actions Test and Build job passed for the security-fix commit, including tests and frontend production build. A subsequent documentation-only commit has a new workflow run pending.
+The GitHub Actions Test and Build job passed after the Phase 6 atomic-admin service tests were added. A subsequent SQL-test/documentation-only commit has a new workflow run in progress.
 
 ## Remaining production/pilot gates
 
@@ -67,6 +69,7 @@ The GitHub Actions Test and Build job passed for the security-fix commit, includ
 - [x] Existing 9 real reports preserved; no demo reports added.
 - [x] Two verified public hospitals added from DGHS registry.
 - [x] Admin place/simulation changes and audit records are atomic; service-role-only RPC grants verified.
+- [x] Live database security assertion block passed.
 - [x] Phase 6 service unit tests added for atomic RPC calls and user-scoped SOS writes.
 - [x] Anonymous verified-place read tested.
 - [x] Security-fix commit CI and frontend production build passed.
