@@ -23,27 +23,53 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
 
     async getAdminOverview() {
       const admin = adminClientFor();
-      const [reports, places, simulations, verifications] = await Promise.all([
-        admin.from('reports').select('id,status,is_demo,observed_at', { count: 'exact' }).eq('is_demo', false).limit(1000),
+      const countReports = (statuses) => {
+        let query = admin.from('reports').select('id', { count: 'exact', head: true }).eq('is_demo', false);
+        if (statuses) query = query.in('status', statuses);
+        return query;
+      };
+      const countVotes = (vote) => admin.from('report_verifications')
+        .select('id', { count: 'exact', head: true }).eq('vote', vote);
+
+      const [
+        total, active, approved, expired, cleared, rejected, places,
+        simulations, confirms, voteCleared, incorrect,
+      ] = await Promise.all([
+        countReports(null),
+        countReports(['active', 'approved']),
+        countReports(['approved']),
+        countReports(['expired']),
+        countReports(['cleared']),
+        countReports(['rejected']),
         admin.from('verified_places').select('id', { count: 'exact', head: true }).eq('is_verified', true),
         admin.from('simulation_scenarios').select('id,name,scenario_type,area_name,is_active,created_at').order('created_at', { ascending: false }).limit(100),
-        admin.from('report_verifications').select('vote').limit(5000),
+        countVotes('confirm'),
+        countVotes('cleared'),
+        countVotes('incorrect'),
       ]);
-      for (const result of [reports, places, simulations, verifications]) if (result.error) throw result.error;
-      const rows = reports.data ?? [];
-      const counts = { active: 0, approved: 0, expired: 0, cleared: 0, rejected: 0 };
-      for (const row of rows) if (row.status in counts) counts[row.status] += 1;
-      const votes = { confirm: 0, cleared: 0, incorrect: 0 };
-      for (const row of verifications.data ?? []) if (row.vote in votes) votes[row.vote] += 1;
+      for (const result of [total, active, approved, expired, cleared, rejected, places, simulations, confirms, voteCleared, incorrect]) {
+        if (result.error) throw result.error;
+      }
+
       return {
         generated_at: new Date().toISOString(),
         real_reports_only: true,
-        report_counts: counts,
-        total_real_reports: rows.length,
+        report_counts: {
+          active: active.count ?? 0,
+          approved: approved.count ?? 0,
+          expired: expired.count ?? 0,
+          cleared: cleared.count ?? 0,
+          rejected: rejected.count ?? 0,
+        },
+        total_real_reports: total.count ?? 0,
         verified_places: places.count ?? 0,
-        confirmations: votes,
+        confirmations: {
+          confirm: confirms.count ?? 0,
+          cleared: voteCleared.count ?? 0,
+          incorrect: incorrect.count ?? 0,
+        },
         simulations: simulations.data ?? [],
-        note: 'Aggregates exclude reports marked is_demo. These are operational counts, not a measure of area-wide flood coverage.',
+        note: 'Exact database counts exclude reports marked is_demo. These are operational counts, not a measure of area-wide flood coverage.',
       };
     },
 
