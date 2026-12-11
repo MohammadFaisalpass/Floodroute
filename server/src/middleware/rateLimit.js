@@ -1,4 +1,7 @@
-import rateLimit from 'express-rate-limit';
+import rateLimit, { ipKeyGenerator } from 'express-rate-limit';
+
+// Normalize IPv4/IPv6 addresses for stable, proxy-aware IP rate-limit keys.
+const clientIpKey = (req) => ipKeyGenerator(req.ip || req.socket?.remoteAddress || 'unknown');
 
 /**
  * Per-user limit for creating reports (runs AFTER requireAuth, so it keys on the user id).
@@ -29,6 +32,7 @@ export function createIpRateLimiter({ windowMs = 15 * 60 * 1000, limit = 300 } =
     limit,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    keyGenerator: clientIpKey,
     handler: (_req, res) =>
       res.status(429).json({
         error: 'rate_limited',
@@ -47,6 +51,7 @@ export function createNearbyRateLimiter({ windowMs = 60 * 1000, limit = 120 } = 
     limit,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    keyGenerator: clientIpKey,
     handler: (_req, res) =>
       res.status(429).json({
         error: 'rate_limited',
@@ -65,6 +70,7 @@ export function createRoutesRateLimiter({ windowMs = 60 * 1000, limit = 60 } = {
     limit,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
+    keyGenerator: clientIpKey,
     handler: (_req, res) =>
       res.status(429).json({
         error: 'rate_limited',
