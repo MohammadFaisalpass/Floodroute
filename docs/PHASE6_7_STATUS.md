@@ -16,7 +16,7 @@ PR: https://github.com/MohammadFaisalpass/Floodroute/pull/1
 - Admin authorization checks `profiles.role='admin'` in the database on every protected request.
 - Admin overview, report-density cells, 14-day trends, moderation, verified-place curation and isolated simulation controls.
 - Dedicated `/admin/login` entry verifies the signed-in user's `profiles.role`; an existing Citizen session is denied without being signed out. `/admin` also checks the database role before rendering protected UI, while server-side authorization remains authoritative.
-- Admin user management: list users, invite by email with Citizen/Admin role, promote/demote users, and disable accounts without deleting report history. Self-demotion/self-disable and disabling/demoting the last active admin are blocked; user changes write to `audit_logs`.
+- Admin user management: list users, invite by email with Citizen/Admin role, promote/demote users, disable/re-enable accounts without deleting report history. Self-demotion/self-disable and disabling/demoting the last active admin are blocked; user changes write to `audit_logs`.
 - Moderation, verified-place creation, and simulation create/activate/deactivate now use service-role-only SQL RPCs that write the change and its audit event atomically.
 - Simulation scenarios are separate from public reports and do not contaminate live map/routing queries.
 - Report creation supports `Idempotency-Key`; the unique index and replay lookup prevent duplicate offline submissions.
@@ -32,6 +32,8 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 - Public report view hardening is recorded as `secure_public_report_views_and_search_paths`.
 - Atomic admin curation/simulation RPCs are recorded as `atomic_admin_curation_simulation`.
 - All 14 public tables currently have RLS enabled.
+- Production runtime logs showed Express rate-limit proxy-header validation errors on Vercel. A fix now trusts only one Vercel proxy hop and uses normalized client-IP keys; regression coverage is in `server/tests/proxyRateLimit.test.js`.
+- Map, Routes, Dashboard, Places and Admin are now lazy-loaded route chunks to reduce the initial JavaScript bundle.
 - Supabase performance-advisor foreign-key warnings were resolved with seven additive indexes in migration `20261211151016_index_uncovered_foreign_keys`; no existing rows were changed.
 - `public_reports` is now `security_invoker=true`; its anonymous base-table grants are restricted to map-safe columns and its RLS policy limits rows to non-demo, non-pending/non-rejected reports observed in the 24-hour view window.
 - The photo-path boolean is computed by a tightly scoped function in the non-exposed `private` schema. Anonymous clients cannot select `reports.description` or `reports.photo_path`.
@@ -48,7 +50,7 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 The live ledger contains four earlier Phase 6/7 entries plus the new `20261211151016` index migration. Several ledger versions do not match source-file timestamps, one recorded migration has no corresponding source file, and Phase 1/3/4/5 historical versions are absent even though their schema objects exist. Do not replay those migrations or insert ledger versions by hand. See `docs/MIGRATION_LEDGER_RECONCILIATION.md` for the exact ledger, known source mismatches and safe CLI repair plan.
 
 ## CI
-The Phase 6 atomic-admin service tests passed in an earlier CI run. Admin portal/user-management additions are under CI validation; Vercel preview builds are currently being rate-limited by the account build-rate limit.
+GitHub Actions Test and Build passed for the Admin hardening branch (run 92): server/client tests and frontend production build succeeded. Vercel deployment API currently rejects new deployments with `api-deployments-free-per-day` (100/day, retry after 24 hours); Vercel commit checks also report `build-rate-limit`.
 
 ## Remaining production/pilot gates
 
@@ -80,8 +82,11 @@ The Phase 6 atomic-admin service tests passed in an earlier CI run. Admin portal
 - [x] Dedicated admin login route and Admin user-management UI/API added to the pilot branch.
 - [x] Existing Citizen sessions denied by the Admin login and dashboard UI gates; regression tests added.
 - [x] Seven missing foreign-key indexes added and verified; unindexed-FK performance warnings cleared.
+- [x] Vercel proxy-aware rate-limit fix and forwarded-header regression test added.
+- [x] Lazy-loaded major routes to reduce initial bundle size.
+- [x] GitHub Actions Test and Build passed on Admin hardening branch.
 - [ ] Verify user invite, role changes, account disable and audit records with a live Admin session.
-- [ ] Verify Admin/Citizen role-gate regression tests pass in GitHub Actions after PR #2.
+- [ ] Merge PR #2 after successful CI; deploy when Vercel's daily deployment quota resets.
 - [ ] Verified shelter records added from authoritative sources.
 - [ ] SOS demo, moderation, and non-admin 403 tested end-to-end.
 - [ ] Offline queue and PWA tested on real phone/reconnect.
