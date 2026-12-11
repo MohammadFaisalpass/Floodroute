@@ -60,7 +60,8 @@ describe('routing', () => {
     ['/routes', 'Compare routes'],
     ['/places', 'Shelters & Emergency Assistance Places'],
     ['/login', 'Log in'],
-    ['/admin', 'Admin operations console'],
+    ['/admin', 'Administrator access'],
+    ['/admin/login', 'Administrator sign in'],
     ['/nowhere', 'Page not found'],
   ])('renders %s', (path, heading) => {
     renderAt(path);
@@ -103,8 +104,8 @@ describe('home page', () => {
 describe('admin console authorization', () => {
   it('does not expose admin data to signed-out visitors', async () => {
     renderAt('/admin');
-    expect(await screen.findByText('Sign in with an administrator account to access this console.')).toBeInTheDocument();
-    expect(screen.getByText('SIMULATION CONTROL ZONE')).toBeInTheDocument();
+    expect(await screen.findByRole('link', { name: 'Administrator login' })).toHaveAttribute('href', '/admin/login');
+    expect(screen.queryByText('SIMULATION CONTROL ZONE')).not.toBeInTheDocument();
   });
 });
 
