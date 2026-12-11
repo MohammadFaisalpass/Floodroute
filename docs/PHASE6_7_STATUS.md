@@ -21,9 +21,15 @@ Branch: `phase6-7-pilot`
 - Exact-viewport public nearby-report snapshots are cached in IndexedDB (bounded to ten snapshots). Offline fallback is marked stale and explicitly warns that routes cannot be considered live.
 - PWA manifest, icon, production service worker and offline banner are included. The worker caches the app shell/static assets but does not cache auth, routes, API responses or map tiles.
 
-## Database migration
+## Database migrations
 
-New migration:
+The previously missing Phase 3 migration has now been reconstructed from `docs/PHASE3.md` and the active API contract:
+`supabase/migrations/20261114000000_phase3_lifecycle_map.sql`
+
+Phase 5 hardening is checked in as:
+`supabase/migrations/20261205000000_phase5_hardening.sql`
+
+Phase 6/7 migration:
 `supabase/migrations/20261211000000_phase6_verified_places_admin_sos_simulation.sql`
 
 It is additive and preserves existing report rows. It adds an idempotency column/index and the verified places, moderation, SOS demo, simulation and audit tables. It also adds database-backed admin role checking and an atomic moderation function.
@@ -33,11 +39,11 @@ It is additive and preserves existing report rows. It adds an idempotency column
 - Phase 4 `public.report_verifications` and `public.reporter_trust`
 - Phase 5 `public.prune_stale_forecasts(integer)`
 
-The earlier Supabase hardening error reported that several of these objects were missing. Finish and verify Phase 3, Phase 4 and Phase 5 in order first. Compare the reports fingerprint before and after every schema change. The operator's latest pre-check showed 9 non-demo approved reports; preserve all 9.
+The earlier Supabase hardening error reported that several of these objects were missing. Apply and verify Phase 3, Phase 4, Phase 5, then Phase 5 hardening in order first. Compare the reports fingerprint before and after every schema change. The operator's latest pre-check showed 9 non-demo approved reports; preserve all 9.
 
 After prerequisites pass:
 1. Back up/export the production database.
-2. Run the Phase 6/7 migration in Supabase SQL Editor.
+2. Apply Phase 3 → Phase 4 → Phase 5 → Phase 5 hardening → Phase 6/7 in order, checking the report fingerprint after each migration.
 3. Verify the five new tables, RLS policies, `reports.idempotency_key`, unique index and admin function grants.
 4. Add at least one genuinely verified facility with authoritative source evidence and a current `last_verified_at`. Do not seed guessed shelter/hospital locations.
 5. Confirm the current operator's `profiles.role` is `admin` through a trusted database administrator workflow; never expose role editing to ordinary users.
@@ -80,7 +86,7 @@ The server and client also expose their own `test` and `build` scripts. Use Node
 
 ## Manual acceptance checklist
 
-- [ ] Phase 3/4/5 migrations verified and report fingerprint unchanged.
+- [ ] Phase 3/4/5 + Phase 5 hardening migrations verified and report fingerprint unchanged.
 - [ ] Phase 6/7 migration applied; RLS/grants/function permissions reviewed.
 - [ ] Verified places endpoint returns only records with source and verification date.
 - [ ] SOS demo response says no message sent; no email/SMS provider configured or invoked.
