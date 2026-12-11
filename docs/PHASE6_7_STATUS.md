@@ -15,6 +15,8 @@ PR: https://github.com/MohammadFaisalpass/Floodroute/pull/1
 - Authenticated SOS simulation: `POST /api/sos/simulate`; stores a private demo event and explicitly confirms that no emergency service, email or SMS was contacted.
 - Admin authorization checks `profiles.role='admin'` in the database on every protected request.
 - Admin overview, report-density cells, 14-day trends, moderation, verified-place curation and isolated simulation controls.
+- Dedicated `/admin/login` entry checks the signed-in user's `profiles.role` before allowing the admin login flow to continue; `/admin` directs signed-out users to this portal.
+- Admin user management: list users, invite by email with Citizen/Admin role, promote/demote users, and disable accounts without deleting report history. Self-demotion/self-disable and disabling/demoting the last active admin are blocked; user changes write to `audit_logs`.
 - Moderation, verified-place creation, and simulation create/activate/deactivate now use service-role-only SQL RPCs that write the change and its audit event atomically.
 - Simulation scenarios are separate from public reports and do not contaminate live map/routing queries.
 - Report creation supports `Idempotency-Key`; the unique index and replay lookup prevent duplicate offline submissions.
@@ -45,11 +47,11 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 Phase 3/4/5 objects are present in the live schema, but their original migration versions are not present in the current Supabase migration ledger. Do not blindly re-run reconstructed Phase 3/4/5 migrations on production. Reconcile the historical migration ledger against the live schema using a reviewed baseline/repair plan before any future production migration rollout.
 
 ## CI
-The GitHub Actions Test and Build job passed after the Phase 6 atomic-admin service tests were added. A subsequent SQL-test/documentation-only commit has a new workflow run in progress.
+The Phase 6 atomic-admin service tests passed in an earlier CI run. Admin portal/user-management additions are under CI validation; Vercel preview builds are currently being rate-limited by the account build-rate limit.
 
 ## Remaining production/pilot gates
 
-- Assign exactly one trusted operator account the `admin` role using a database-admin workflow. Current live profiles: 2 citizens, 0 admins. Do not expose role editing to normal users.
+- Assign exactly one trusted operator account the `admin` role using a database-admin workflow. Current live profiles: `hi` (`mdfaisal50501@gmail.com`) is the single Admin; `touhid` (`touhidul96bd@gmail.com`) remains Citizen. User role editing is restricted to Admin APIs.
 - Confirm the intended operator account identity before changing its role.
 - Add cyclone/flood shelters only after authoritative source evidence and a current verification timestamp are available.
 - Enable Supabase Auth leaked-password protection in the project Auth settings.
@@ -73,7 +75,9 @@ The GitHub Actions Test and Build job passed after the Phase 6 atomic-admin serv
 - [x] Phase 6 service unit tests added for atomic RPC calls and user-scoped SOS writes.
 - [x] Anonymous verified-place read tested.
 - [x] Security-fix commit CI and frontend production build passed.
-- [ ] Admin account confirmed and role assigned.
+- [x] Existing `hi` account confirmed as Admin; `touhid` remains Citizen.
+- [x] Dedicated admin login route and Admin user-management UI/API added to the pilot branch.
+- [ ] Verify user invite, role changes, account disable and audit records with a live Admin session.
 - [ ] Verified shelter records added from authoritative sources.
 - [ ] SOS demo, moderation, and non-admin 403 tested end-to-end.
 - [ ] Offline queue and PWA tested on real phone/reconnect.
