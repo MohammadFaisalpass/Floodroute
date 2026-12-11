@@ -1,0 +1,13 @@
+{
+  "name": "FloodRoute",
+  "short_name": "FloodRoute",
+  "description": "Community-reported flood conditions and lower-reported-risk route information.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#061519",
+  "theme_color": "#061519",
+  "icons": [
+    { "src": "/floodroute-icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
