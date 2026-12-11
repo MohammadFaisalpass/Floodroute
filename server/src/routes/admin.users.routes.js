@@ -88,4 +88,20 @@ router.delete('/:id', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
+
+router.post('/:id/enable', async (req, res, next) => {
+  try {
+    const targetId = req.params.id;
+    if (targetId === req.auth.user.id) return res.status(400).json({ error: 'self_change_blocked', message: 'You cannot change your own account access.' });
+    const client = admin();
+    const { data: target, error: targetError } = await client.from('profiles').select('id,role').eq('id', targetId).maybeSingle();
+    if (targetError) throw targetError;
+    if (!target) return res.status(404).json({ error: 'not_found', message: 'User profile not found.' });
+    const { data, error } = await client.auth.admin.updateUserById(targetId, { ban_duration: 'none' });
+    if (error) throw error;
+    await audit(client, req.auth.user.id, 'user.enabled', targetId, { role: target.role });
+    return res.json({ user_id: targetId, enabled: true, banned_until: data.user?.banned_until ?? null });
+  } catch (error) { return next(error); }
+});
+
 export default router;
