@@ -1,269 +1,190 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Activity, AlertTriangle, ArrowUpRight, Database, Globe, ShieldCheck } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AlertTriangle, Database, FlaskConical, ShieldCheck } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { StatusPill } from '@/components/ui/floodroute-primitives';
-import KPIWidget from '../components/mission/KPIWidget.jsx';
-import MissionHeader from '../components/mission/MissionHeader.jsx';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { usePageTitle } from '../hooks/usePageTitle.js';
-import { fetchNearbyReports, getHealth } from '../lib/api.js';
-import { BANGLADESH_BOUNDS, BANGLADESH_DIVISIONS } from '../lib/bangladeshGeo.js';
-import { DEPTH_META, DEPTH_ORDER, isLiveStatus } from '../lib/depth.js';
+import AdminUsersPanel from '../components/AdminUsersPanel.jsx';
+import { useOptionalAuth } from '../context/AuthContext.jsx';
+import { createSimulation, createVerifiedPlace, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
 
-/**
- * Operations & Analytics Console.
- * Displays live API health and nationwide Bangladesh report statistics; moderation mutations
- * remain honestly gated until Phase 7 role-protected admin APIs are implemented.
- */
+const TYPES = [
+  { value: 'fake_rain', label: 'Fake rain' },
+  { value: 'high_tide', label: 'High tide' },
+  { value: 'waterlogging', label: 'Waterlogging' },
+];
+
 export default function AdminPage() {
-  usePageTitle('Operations console');
-  const [health, setHealth] = useState({ loading: true, data: null, error: '' });
-  const [stats, setStats] = useState({ loading: true, reports: [], error: '' });
-  const [scope, setScope] = useState('all');
+  usePageTitle('Admin operations');
+  const auth = useOptionalAuth();
+  const [data, setData] = useState(null);
+  const [heatmap, setHeatmap] = useState([]);
+  const [trends, setTrends] = useState([]);
+  const [moderation, setModeration] = useState([]);
+  const [placeName, setPlaceName] = useState('');
+  const [placeType, setPlaceType] = useState('shelter');
+  const [placeLat, setPlaceLat] = useState('');
+  const [placeLng, setPlaceLng] = useState('');
+  const [placeSource, setPlaceSource] = useState('');
+  const [placeAddress, setPlaceAddress] = useState('');
+  const [placeSourceUrl, setPlaceSourceUrl] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [name, setName] = useState('Chattogram rainfall drill');
+  const [area, setArea] = useState('Chattogram');
+  const [type, setType] = useState('fake_rain');
+  const [active, setActive] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const load = useCallback(async () => {
+    const token = auth?.session?.access_token;
+    if (!token) { setLoading(false); setError('Sign in with an administrator account to access this console.'); return; }
+    setLoading(true); setError('');
+    try {
+      const [overview, mapData, trendData, queue] = await Promise.all([fetchAdminOverview(token), fetchAdminHeatmap(token), fetchAdminTrends(token), fetchModerationQueue(token)]);
+      setData(overview); setHeatmap(mapData.cells ?? []); setTrends(trendData.days ?? []); setModeration(queue.reports ?? []);
+    } catch (err) { setError(err.message || 'Admin data could not be loaded.'); }
+    finally { setLoading(false); }
+  }, [auth?.session?.access_token]);
 
-    getHealth({ signal: controller.signal })
-      .then((data) => setHealth({ loading: false, data, error: '' }))
-      .catch((err) => {
-        if (err?.name === 'AbortError') return;
-        setHealth({ loading: false, data: null, error: err.message || 'API health unavailable.' });
+  useEffect(() => { load(); }, [load]);
+
+  async function moderate(reportId, action) {
+    try { await moderateReport({ accessToken: auth.session.access_token, reportId, action }); await load(); }
+    catch (err) { setError(err.message || 'Moderation action failed.'); }
+  }
+
+  async function savePlace(event) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try {
+      await createVerifiedPlace({ accessToken: auth.session.access_token, place: { name: placeName, type: placeType, latitude: Number(placeLat), longitude: Number(placeLng), address: placeAddress, source_name: placeSource, source_url: placeSourceUrl || null, last_verified_at: new Date().toISOString() } });
+      setNotice('Verified facility added with source and verification timestamp.'); setPlaceName(''); setPlaceLat(''); setPlaceLng(''); setPlaceAddress(''); setPlaceSource(''); setPlaceSourceUrl(''); await load();
+    } catch (err) { setError(err.message || 'Facility could not be saved.'); }
+    finally { setBusy(false); }
+  }
+
+  async function toggleScenario(scenario) {
+    try { await setSimulationActive({ accessToken: auth.session.access_token, scenarioId: scenario.id, active: !scenario.is_active }); await load(); }
+    catch (err) { setError(err.message || 'Simulation update failed.'); }
+  }
+
+  async function runScenario(event) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try {
+      const result = await createSimulation({
+        accessToken: auth.session.access_token,
+        scenario: { name, area_name: area, scenario_type: type, active, payload: { rainfall_mm_per_hour: type === 'fake_rain' ? 35 : null, tide_level: type === 'high_tide' ? 'high' : null, note: 'Isolated training scenario. Does not create public flood reports.' } },
       });
+      setNotice(`Simulation scenario created: ${result.scenario.id}`);
+      await load();
+    } catch (err) { setError(err.message || 'Could not create simulation.'); }
+    finally { setBusy(false); }
+  }
 
-    fetchNearbyReports(
-      {
-        bounds: BANGLADESH_BOUNDS,
-        statuses: ['active', 'expired', 'cleared'],
-        demo: 'include',
-        limit: 200,
-      },
-      controller.signal,
-    )
-      .then((res) => setStats({ loading: false, reports: res.reports ?? [], error: '' }))
-      .catch((err) => {
-        if (err?.name === 'AbortError') return;
-        setStats({ loading: false, reports: [], error: err.message || 'Could not load report stats.' });
-      });
-
-    return () => controller.abort();
-  }, []);
-
-  const scopedReports = useMemo(() => {
-    if (scope === 'all') return stats.reports;
-    const div = BANGLADESH_DIVISIONS.find((d) => d.key === scope);
-    if (!div) return stats.reports;
-    return stats.reports.filter(
-      (r) => Math.abs(r.latitude - div.lat) <= 1.2 && Math.abs(r.longitude - div.lng) <= 1.2,
-    );
-  }, [stats.reports, scope]);
-
-  const activeCount = scopedReports.filter((r) => isLiveStatus(r.status)).length;
-  const clearedCount = scopedReports.filter((r) => r.status === 'cleared').length;
-  const photoCount = scopedReports.filter((r) => r.has_photo).length;
-  const hotspots = scopedReports
-    .filter((r) => isLiveStatus(r.status) && (r.depth_category === 'waist' || r.depth_category === 'knee'))
-    .slice(0, 8);
-
-  const depthBreakdown = useMemo(() => {
-    const total = scopedReports.length || 1;
-    return DEPTH_ORDER.map((key) => {
-      const count = scopedReports.filter((r) => r.depth_category === key).length;
-      return {
-        key,
-        label: DEPTH_META[key]?.label ?? key,
-        count,
-        pct: Math.round((count / total) * 100),
-      };
-    });
-  }, [scopedReports]);
-
+  const counts = data?.report_counts ?? {};
+  if (!auth?.user) return <div className="mx-auto max-w-xl space-y-3 rounded-xl border p-6"><h1 className="text-2xl font-bold">Administrator access</h1><p className="text-sm text-muted-foreground">Sign in through the dedicated administrator portal to review reports and manage users.</p><a href="/admin/login" className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Administrator login</a></div>;
   return (
     <div className="space-y-4 fr-enter">
-      <MissionHeader
-        eyebrow="Operations & Analytics · Nationwide"
-        title="Operations & Moderation Console"
-        description="Live API health, Bangladesh-wide report telemetry, and role-gated moderation preview."
-        badge={
-          <StatusPill
-            status={health.error ? 'offline' : 'online'}
-            label={health.loading ? 'Checking API…' : health.error ? 'API Unreachable' : 'API Healthy'}
-          />
-        }
-        actions={
-          <Button asChild size="sm" variant="outline" className="h-8">
-            <Link to="/map">Inspect Live Map</Link>
-          </Button>
-        }
-      />
+      <div>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Restricted operations · server authorization</p>
+        <h1 className="mt-1 text-2xl font-bold">Admin operations console</h1>
+        <p className="text-sm text-muted-foreground">Every data request is verified by the API against the database profile role. A hidden frontend route is not treated as security.</p>
+      </div>
 
-      <Alert role="note" className="border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200">
-        <ShieldCheck className="h-4 w-4 text-amber-500" aria-hidden="true" />
-        <AlertDescription className="text-xs">
-          <span className="font-semibold">Moderation queue read-only preview:</span> Admin role verification,
-          approve/reject/merge mutations, and audit logs are scheduled for Phase 7 backend implementation.
-        </AlertDescription>
+      <Alert className="border-amber-500/60 bg-amber-500/10">
+        <FlaskConical className="h-4 w-4 text-amber-600" />
+        <AlertDescription><strong>SIMULATION CONTROL ZONE</strong> — scenario records are isolated from real reports and must never be interpreted as current flood observations.</AlertDescription>
       </Alert>
 
-      {/* Division Scope Filter */}
-      <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-border bg-card/80 px-3 py-2" role="group" aria-label="Filter operations by division">
-        <span className="mr-1 inline-flex items-center gap-1 text-[11px] font-semibold text-muted-foreground">
-          <Globe className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          Scope:
-        </span>
-        <Button
-          size="sm"
-          variant={scope === 'all' ? 'default' : 'outline'}
-          className="h-7 px-2.5 text-xs"
-          onClick={() => setScope('all')}
-        >
-          All Bangladesh
-        </Button>
-        {BANGLADESH_DIVISIONS.map((div) => (
-          <Button
-            key={div.key}
-            size="sm"
-            variant={scope === div.key ? 'default' : 'outline'}
-            className="h-7 px-2.5 text-xs"
-            onClick={() => setScope(div.key)}
-          >
-            {div.name}
-          </Button>
-        ))}
-      </div>
+      {error && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>}
+      {notice && <Alert><AlertDescription>{notice}</AlertDescription></Alert>}
+      {loading && <p className="text-sm text-muted-foreground">Loading protected admin data…</p>}
 
-      {/* KPI Telemetry Row */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <KPIWidget
-          label="API Environment"
-          rawText={health.loading ? '…' : health.error ? 'Offline' : health.data?.environment || 'Online'}
-          icon={Activity}
-          subtitle={health.error || 'Express + Supabase'}
-          accentClass="before:bg-primary/70"
-          className="fr-stagger-1"
-        />
-        <KPIWidget
-          label="Active reports"
-          value={activeCount}
-          icon={AlertTriangle}
-          iconClass="text-orange-500"
-          subtitle={scope === 'all' ? 'Bangladesh-wide bounds' : `${scope} division window`}
-          accentClass="before:bg-orange-500/70"
-          className="fr-stagger-2"
-        />
-        <KPIWidget
-          label="Photo-supported"
-          value={photoCount}
-          icon={Database}
-          iconClass="text-emerald-500"
-          subtitle={`Of ${scopedReports.length} recent reports`}
-          accentClass="before:bg-emerald-500/70"
-          className="fr-stagger-3"
-        />
-        <KPIWidget
-          label="Cleared reports"
-          value={clearedCount}
-          icon={ShieldCheck}
-          iconClass="text-sky-500"
-          subtitle="Last 24 h history"
-          accentClass="before:bg-sky-500/70"
-          className="fr-stagger-4"
-        />
-      </div>
+      {data && (
+        <>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              ['Real reports', data.total_real_reports],
+              ['Active', counts.active ?? 0],
+              ['Cleared', counts.cleared ?? 0],
+              ['Verified places', data.verified_places ?? 0],
+            ].map(([label, value]) => <Card key={label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{value}</p></CardContent></Card>)}
+          </div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle>Reported hazard density</CardTitle><CardDescription>Approximate coordinate buckets from real reports only. Not a flood-extent or safety map.</CardDescription></CardHeader>
+              <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {heatmap.slice(0, 12).map((cell) => <div key={`${cell.latitude}-${cell.longitude}`} className="rounded-lg border p-2"><p className="font-mono text-[10px] text-muted-foreground">{cell.latitude.toFixed(2)}, {cell.longitude.toFixed(2)}</p><p className="text-lg font-bold">{cell.total}</p><p className="text-[10px] text-muted-foreground">reported observations</p></div>)}
+                {heatmap.length === 0 && <p className="text-xs text-muted-foreground">No real report density cells yet.</p>}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle>14-day report trend</CardTitle><CardDescription>Daily community observations, excluding demo records.</CardDescription></CardHeader>
+              <CardContent className="space-y-2">
+                {trends.map((day) => <div key={day.date} className="grid grid-cols-[5rem_1fr_2rem] items-center gap-2 text-xs"><span className="font-mono text-muted-foreground">{day.date.slice(5)}</span><div className="h-2 overflow-hidden rounded bg-secondary"><div className="h-full rounded bg-primary" style={{ width: `${Math.min(100, day.total * 10)}%` }} /></div><strong>{day.total}</strong></div>)}
+                {trends.length === 0 && <p className="text-xs text-muted-foreground">No reports in the selected period.</p>}
+              </CardContent>
+            </Card>
+          </div>
+          <Card>
+            <CardHeader><CardTitle className="flex items-center gap-2"><Database className="h-4 w-4" />Report confirmation statistics</CardTitle><CardDescription>Counts from stored verification votes. Real report aggregate excludes is_demo rows.</CardDescription></CardHeader>
+            <CardContent className="grid grid-cols-3 gap-3">
+              {Object.entries(data.confirmations ?? {}).map(([key, value]) => <div key={key} className="rounded-lg border p-3"><p className="text-xs capitalize text-muted-foreground">{key}</p><p className="text-xl font-semibold">{value}</p></div>)}
+            </CardContent>
+          </Card>
+        </>
+      )}
 
-      {/* 12-Col Analytics + Division Telemetry */}
-      <div className="grid gap-4 lg:grid-cols-12">
-        <Card className="lg:col-span-5">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Depth Severity Distribution</CardTitle>
-            <CardDescription className="text-xs">Breakdown across {scopedReports.length} fetched reports</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {depthBreakdown.map((item) => (
-              <div key={item.key} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-foreground">{item.label}</span>
-                  <span className="font-mono text-muted-foreground">
-                    {item.count} ({item.pct}%)
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-                  <div
-                    className="h-full rounded-full bg-primary transition-[width] duration-300"
-                    style={{ width: `${item.pct}%` }}
-                  />
-                </div>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+      <AdminUsersPanel />
 
-        <Card className="lg:col-span-7">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Bangladesh Division Reference Grid</CardTitle>
-            <CardDescription className="text-xs">8 administrative divisions covered by MapLibre &amp; Open-Meteo</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-              {BANGLADESH_DIVISIONS.map((div) => (
-                <li
-                  key={div.key}
-                  className="fr-card-interactive rounded-lg border border-border bg-secondary/40 p-2.5 text-xs"
-                >
-                  <p className="font-bold text-foreground">{div.name}</p>
-                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                    {div.lat.toFixed(2)}, {div.lng.toFixed(2)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Active Critical Hotspots Queue */}
       <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Active Critical Hotspots (knee/waist)</CardTitle>
-          <CardDescription className="text-xs">Live active reports requiring attention</CardDescription>
-        </CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Create isolated simulation</CardTitle><CardDescription>Does not insert into reports, alter live route scores, send notifications, or change public map data.</CardDescription></CardHeader>
         <CardContent>
-          {stats.error ? (
-            <p className="text-xs text-red-500">{stats.error}</p>
-          ) : hotspots.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border p-4 text-xs text-muted-foreground">
-              No active knee/waist hotspots in the current scope.
-            </p>
-          ) : (
-            <div className="grid gap-2 sm:grid-cols-2">
-              {hotspots.map((r) => (
-                <div
-                  key={r.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border bg-secondary/40 px-3 py-2 text-xs"
-                >
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-foreground">{DEPTH_META[r.depth_category]?.label ?? r.depth_category}</p>
-                      {r.is_demo && <Badge variant="outline" className="text-[10px]">DEMO</Badge>}
-                    </div>
-                    <p className="font-mono text-[11px] text-muted-foreground">
-                      {r.latitude.toFixed(4)}, {r.longitude.toFixed(4)} · {r.age_minutes} min ago
-                    </p>
-                  </div>
-                  <Button asChild size="sm" variant="ghost" className="h-7 shrink-0 px-2 text-xs">
-                    <Link to={`/reports/${r.id}`}>
-                      Inspect <ArrowUpRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
-                    </Link>
-                  </Button>
-                </div>
-              ))}
-            </div>
-          )}
+          <form className="grid gap-3 sm:grid-cols-2" onSubmit={runScenario}>
+            <div className="space-y-1"><Label htmlFor="scenario-name">Scenario name</Label><Input id="scenario-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} /></div>
+            <div className="space-y-1"><Label htmlFor="scenario-area">Area</Label><Input id="scenario-area" value={area} onChange={(e) => setArea(e.target.value)} required maxLength={120} /></div>
+            <div className="space-y-1"><Label htmlFor="scenario-type">Scenario</Label><select id="scenario-type" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+            <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />Mark scenario active (simulation only)</label>
+            <div className="sm:col-span-2"><Button disabled={busy || !auth?.session?.access_token}>{busy ? 'Creating…' : 'Create simulation scenario'}</Button></div>
+          </form>
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Verified facility directory curation</CardTitle><CardDescription>Only add a facility when its location and source have been checked. Verification time is recorded at submission.</CardDescription></CardHeader>
+        <CardContent>
+          <form onSubmit={savePlace} className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1"><Label htmlFor="facility-name">Facility name</Label><Input id="facility-name" value={placeName} onChange={(e) => setPlaceName(e.target.value)} required /></div>
+            <div className="space-y-1"><Label htmlFor="facility-type">Type</Label><select id="facility-type" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={placeType} onChange={(e) => setPlaceType(e.target.value)}><option value="shelter">Shelter</option><option value="hospital">Hospital</option></select></div>
+            <div className="space-y-1"><Label htmlFor="facility-lat">Latitude</Label><Input id="facility-lat" type="number" step="any" value={placeLat} onChange={(e) => setPlaceLat(e.target.value)} required /></div>
+            <div className="space-y-1"><Label htmlFor="facility-lng">Longitude</Label><Input id="facility-lng" type="number" step="any" value={placeLng} onChange={(e) => setPlaceLng(e.target.value)} required /></div>
+            <div className="space-y-1"><Label htmlFor="facility-address">Address</Label><Input id="facility-address" value={placeAddress} onChange={(e) => setPlaceAddress(e.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="facility-source">Verification source</Label><Input id="facility-source" value={placeSource} onChange={(e) => setPlaceSource(e.target.value)} required /></div>
+            <div className="space-y-1 sm:col-span-2"><Label htmlFor="facility-url">Source URL (optional)</Label><Input id="facility-url" type="url" value={placeSourceUrl} onChange={(e) => setPlaceSourceUrl(e.target.value)} /></div>
+            <div className="sm:col-span-2"><Button disabled={busy || !auth?.session?.access_token}>Save verified facility</Button></div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Moderation queue</CardTitle><CardDescription>Only real, non-demo reports. Each action is checked by the server and written to the audit log.</CardDescription></CardHeader>
+        <CardContent className="space-y-2">
+          {moderation.length === 0 && <p className="text-sm text-muted-foreground">No real reports awaiting moderation.</p>}
+          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1"><Button size="sm" onClick={() => moderate(report.id, 'approve')}>Approve</Button><Button size="sm" variant="outline" onClick={() => moderate(report.id, 'clear')}>Clear</Button><Button size="sm" variant="destructive" onClick={() => moderate(report.id, 'reject')}>Reject</Button></div></div>)}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Saved simulation scenarios</CardTitle><CardDescription>Training data only. These scenarios are not used as verified flood reports.</CardDescription></CardHeader>
+        <CardContent className="space-y-2">
+          {(data?.simulations ?? []).length === 0 && <p className="text-sm text-muted-foreground">No scenarios saved.</p>}
+          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button size="sm" variant="outline" onClick={() => toggleScenario(scenario)}>{scenario.is_active ? 'Deactivate' : 'Activate'}</Button></div></div>)}
+        </CardContent>
+      </Card>
+      <p className="text-xs text-muted-foreground">Last generated: {data?.generated_at ? new Date(data.generated_at).toLocaleString() : 'Not loaded'}. {data?.note}</p>
     </div>
   );
 }

@@ -5,16 +5,17 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth } from '../context/AuthContext.jsx';
+import { supabase } from '../lib/supabaseClient.js';
 import { usePageTitle } from '../hooks/usePageTitle.js';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export default function Login() {
-  usePageTitle('Log in');
+export default function Login({ adminMode = false }) {
+  usePageTitle(adminMode ? 'Administrator login' : 'Log in');
   const { user, loading, signIn, isConfigured } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const redirectTo = location.state?.from ?? '/report';
+  const redirectTo = adminMode ? '/admin' : (location.state?.from ?? '/report');
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,6 +37,15 @@ export default function Login() {
     setSubmitting(true);
     try {
       await signIn({ email: email.trim(), password });
+      if (adminMode) {
+        const { data: userData, error: userError } = await supabase.auth.getUser();
+        if (userError || !userData.user) throw new Error('Could not verify your administrator session.');
+        const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', userData.user.id).single();
+        if (profileError || profile?.role !== 'admin') {
+          await supabase.auth.signOut();
+          throw new Error('This account does not have administrator access.');
+        }
+      }
       navigate(redirectTo, { replace: true });
     } catch (err) {
       setFormError(err.message || 'Could not sign in. Please try again.');
@@ -46,9 +56,9 @@ export default function Login() {
 
   return (
     <div>
-      <h1 className="text-3xl font-bold tracking-tight">Log in</h1>
+      <h1 className="text-3xl font-bold tracking-tight">{adminMode ? 'Administrator sign in' : 'Log in'}</h1>
       <p className="mt-2 text-muted-foreground">
-        You only need an account to submit flood reports. The public map is open to everyone.
+        {adminMode ? 'Restricted FloodRoute administrator access. Sign in with an account assigned the Admin role.' : 'You only need an account to submit flood reports. The public map is open to everyone.'}
       </p>
 
       {!isConfigured && (
@@ -92,7 +102,8 @@ export default function Login() {
       </form>
 
       <p className="mt-5">
-        New here? <Link to="/signup" className="font-bold text-primary underline">Create an account</Link>
+        {!adminMode && <>New here? <Link to="/signup" className="font-bold text-primary underline">Create an account</Link></>}
+        {adminMode && <Link to="/login" className="font-bold text-primary underline">Citizen login</Link>}
       </p>
     </div>
   );

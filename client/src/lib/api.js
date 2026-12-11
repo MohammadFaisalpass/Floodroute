@@ -1,3 +1,5 @@
+import { readRecentReports, saveRecentReports } from './recentReportsCache.js';
+
 const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 /**
@@ -5,7 +7,7 @@ const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').repla
  * Resolves with { status, body } for ANY HTTP response (the caller decides what 400/409/413 mean).
  * Rejects only on network failure.
  */
-export function submitReport({ accessToken, fields, photo, onProgress, signal }) {
+export function submitReport({ accessToken, fields, photo, onProgress, signal, idempotencyKey }) {
   return new Promise((resolve, reject) => {
     const form = new FormData();
     Object.entries(fields).forEach(([key, value]) => {
@@ -16,6 +18,7 @@ export function submitReport({ accessToken, fields, photo, onProgress, signal })
     const xhr = new XMLHttpRequest();
     xhr.open('POST', `${API_BASE}/api/reports`);
     xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`);
+    if (idempotencyKey) xhr.setRequestHeader('Idempotency-Key', idempotencyKey);
     xhr.responseType = 'json';
 
     xhr.upload.onprogress = (event) => {
@@ -59,12 +62,21 @@ export async function fetchNearbyReports({ bounds, depths, statuses, demo, limit
   if (statuses?.length) params.set('status', statuses.join(','));
   if (demo) params.set('demo', demo);
 
-  const res = await fetch(`${API_BASE}/api/reports/nearby?${params}`, { signal });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(body.details?.[0]?.message || body.message || `Could not load reports (error ${res.status}).`);
+  const cacheKey = params.toString();
+  try {
+    const res = await fetch(`${API_BASE}/api/reports/nearby?${params}`, { signal });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.details?.[0]?.message || body.message || `Could not load reports (error ${res.status}).`);
+    try { await saveRecentReports(cacheKey, body); } catch { /* Cache is an enhancement only. */ }
+    return { ...body, stale: false };
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    try {
+      const cached = await readRecentReports(cacheKey);
+      if (cached) return cached;
+    } catch { /* IndexedDB may be unavailable. */ }
+    throw error;
   }
-  return body;
 }
 
 /**
@@ -186,5 +198,89 @@ export async function reverseGeocode(lat, lng, signal) {
   const res = await fetch(`${API_BASE}/api/geocode/reverse?${params}`, { signal });
   const body = await res.json().catch(() => ({}));
   if (!res.ok) return { available: false, lat, lng, place_name: null };
+  return body;
+}
+
+export async function fetchVerifiedPlaces(type, signal) {
+  const params = type ? `?type=${encodeURIComponent(type)}` : '';
+  const res = await fetch(`${API_BASE}/api/places${params}`, { signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Verified places are unavailable.');
+  return body;
+}
+
+export async function simulateSos({ accessToken, latitude, longitude, message }) {
+  const res = await fetch(`${API_BASE}/api/sos/simulate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ latitude, longitude, message }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'SOS simulation failed.');
+  return body;
+}
+
+export async function fetchAdminOverview(accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/admin/overview`, {
+    headers: { Authorization: `Bearer ${accessToken}` }, signal,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Admin dashboard unavailable.');
+  return body;
+}
+
+export async function moderateReport({ accessToken, reportId, action, note }) {
+  const res = await fetch(`${API_BASE}/api/admin/reports/${encodeURIComponent(reportId)}/moderate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify({ action, note }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Moderation action failed.');
+  return body;
+}
+
+export async function createSimulation({ accessToken, scenario }) {
+  const res = await fetch(`${API_BASE}/api/admin/simulations`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` },
+    body: JSON.stringify(scenario),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Simulation could not be created.');
+  return body;
+}
+
+export async function fetchAdminHeatmap(accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/admin/heatmap`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Admin heatmap unavailable.');
+  return body;
+}
+
+export async function fetchAdminTrends(accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/admin/trends`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Admin trends unavailable.');
+  return body;
+}
+export async function fetchModerationQueue(accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/admin/moderation`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Moderation queue unavailable.');
+  return body;
+}
+
+export async function setSimulationActive({ accessToken, scenarioId, active }) {
+  const res = await fetch(`${API_BASE}/api/admin/simulations/${encodeURIComponent(scenarioId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ active }) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Simulation update failed.');
+  return body;
+}
+
+export async function createVerifiedPlace({ accessToken, place }) {
+  const res = await fetch(`${API_BASE}/api/admin/places`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(place) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Facility could not be added.');
   return body;
 }
