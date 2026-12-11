@@ -1,3 +1,5 @@
+import { readRecentReports, saveRecentReports } from './recentReportsCache.js';
+
 const API_BASE = (import.meta.env.VITE_API_URL ?? 'http://localhost:4000').replace(/\/$/, '');
 
 /**
@@ -60,12 +62,21 @@ export async function fetchNearbyReports({ bounds, depths, statuses, demo, limit
   if (statuses?.length) params.set('status', statuses.join(','));
   if (demo) params.set('demo', demo);
 
-  const res = await fetch(`${API_BASE}/api/reports/nearby?${params}`, { signal });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(body.details?.[0]?.message || body.message || `Could not load reports (error ${res.status}).`);
+  const cacheKey = params.toString();
+  try {
+    const res = await fetch(`${API_BASE}/api/reports/nearby?${params}`, { signal });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(body.details?.[0]?.message || body.message || `Could not load reports (error ${res.status}).`);
+    try { await saveRecentReports(cacheKey, body); } catch { /* Cache is an enhancement only. */ }
+    return { ...body, stale: false };
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    try {
+      const cached = await readRecentReports(cacheKey);
+      if (cached) return cached;
+    } catch { /* IndexedDB may be unavailable. */ }
+    throw error;
   }
-  return body;
 }
 
 /**

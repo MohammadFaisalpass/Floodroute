@@ -6,6 +6,31 @@ import { phase6Service } from '../services/phase6.service.js';
 const router = Router();
 router.use(requireAuth, requireAdmin);
 
+router.get('/heatmap', async (_req, res, next) => {
+  try { return res.json(await phase6Service.getAdminHeatmap()); }
+  catch (error) { return next(error); }
+});
+
+router.get('/trends', async (_req, res, next) => {
+  try { return res.json(await phase6Service.getAdminTrends()); }
+  catch (error) { return next(error); }
+});
+
+router.post('/places', async (req, res, next) => {
+  try {
+    const p = req.body ?? {};
+    const validTypes = ['shelter', 'hospital'];
+    const lat = Number(p.latitude), lng = Number(p.longitude);
+    if (typeof p.name !== 'string' || p.name.trim().length < 2 || !validTypes.includes(p.type) ||
+        !Number.isFinite(lat) || lat < -90 || lat > 90 || !Number.isFinite(lng) || lng < -180 || lng > 180 ||
+        typeof p.source_name !== 'string' || p.source_name.trim().length < 2 || !p.last_verified_at || Number.isNaN(Date.parse(p.last_verified_at))) {
+      return res.status(400).json({ error: 'validation_error', message: 'Name, valid type/coordinates, source name and verification timestamp are required.' });
+    }
+    const place = await phase6Service.createVerifiedPlace({ actorId: req.auth.user.id, place: p });
+    return res.status(201).json({ place, verified: true });
+  } catch (error) { return next(error); }
+});
+
 router.get('/overview', async (_req, res, next) => {
   try { return res.json(await phase6Service.getAdminOverview()); }
   catch (error) { return next(error); }

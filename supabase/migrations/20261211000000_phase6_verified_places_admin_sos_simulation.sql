@@ -3,6 +3,20 @@
 -- reviewed and applied. This migration does not modify or delete existing report rows.
 begin;
 
+do $
+declare missing text[] := '{}';
+begin
+  if to_regclass('public.reports') is null then missing := array_append(missing, 'public.reports'); end if;
+  if to_regclass('public.profiles') is null then missing := array_append(missing, 'public.profiles'); end if;
+  if to_regclass('public.public_reports') is null then missing := array_append(missing, 'public.public_reports (Phase 3 lifecycle)'); end if;
+  if to_regclass('public.report_verifications') is null then missing := array_append(missing, 'public.report_verifications (Phase 4)'); end if;
+  if to_regclass('public.reporter_trust') is null then missing := array_append(missing, 'public.reporter_trust (Phase 4/5)'); end if;
+  if to_regprocedure('public.prune_stale_forecasts(integer)') is null then missing := array_append(missing, 'public.prune_stale_forecasts(integer) (Phase 5)'); end if;
+  if array_length(missing, 1) > 0 then
+    raise exception 'Phase 6 migration prerequisites are missing: %. Apply and verify earlier migrations first. Nothing was changed.', array_to_string(missing, ', ');
+  end if;
+end $;
+
 alter table public.reports add column if not exists idempotency_key text;
 create unique index if not exists reports_user_idempotency_key_uidx
   on public.reports (user_id, idempotency_key)
@@ -93,6 +107,33 @@ as $$
 $$;
 revoke all on function public.is_floodroute_admin() from public, anon;
 grant execute on function public.is_floodroute_admin() to authenticated, service_role;
+
+
+-- Atomic moderation operation; callable only by the server service-role client.
+create or replace function public.admin_moderate_report(
+  p_report_id uuid, p_actor_id uuid, p_action text, p_note text default null
+)
+returns text
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare v_status text;
+begin
+  v_status := case p_action when 'approve' then 'approved' when 'reject' then 'rejected' when 'clear' then 'cleared' else null end;
+  if v_status is null then raise exception 'Unsupported moderation action.' using errcode = '22023'; end if;
+  update public.reports set status = v_status
+    where id = p_report_id and coalesce(is_demo, false) = false;
+  if not found then raise exception 'Real report not found.' using errcode = 'P0002'; end if;
+  insert into public.moderation_actions(report_id, actor_id, action, note)
+    values (p_report_id, p_actor_id, p_action, nullif(p_note, ''));
+  insert into public.audit_logs(actor_id, action, target_type, target_id, metadata)
+    values (p_actor_id, 'report.' || p_action, 'report', p_report_id::text, jsonb_build_object('note', nullif(p_note, '')));
+  return v_status;
+end;
+$;
+revoke all on function public.admin_moderate_report(uuid, uuid, text, text) from public, anon, authenticated;
+grant execute on function public.admin_moderate_report(uuid, uuid, text, text) to service_role;
 
 alter table public.verified_places enable row level security;
 alter table public.moderation_actions enable row level security;

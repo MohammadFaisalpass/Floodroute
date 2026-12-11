@@ -47,36 +47,72 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
       };
     },
 
-    async moderate({ actorId, reportId, action, note }) {
+    async getAdminHeatmap() {
+      const { data, error } = await adminClientFor().from('reports')
+        .select('latitude,longitude,status').eq('is_demo', false).limit(5000);
+      if (error) throw error;
+      const buckets = new Map();
+      for (const row of data ?? []) {
+        const lat = Math.round(row.latitude * 20) / 20;
+        const lng = Math.round(row.longitude * 20) / 20;
+        const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
+        const item = buckets.get(key) ?? { latitude: lat, longitude: lng, total: 0, active: 0, cleared: 0, expired: 0 };
+        item.total += 1;
+        if (row.status in item) item[row.status] += 1;
+        buckets.set(key, item);
+      }
+      return { generated_at: new Date().toISOString(), real_reports_only: true, cells: [...buckets.values()], note: 'Approximate report-density cells, not a complete flood-extent map.' };
+    },
+
+    async getAdminTrends() {
+      const since = new Date(Date.now() - 14 * 86400000).toISOString();
+      const { data, error } = await adminClientFor().from('reports')
+        .select('status,observed_at').eq('is_demo', false).gte('observed_at', since).limit(5000);
+      if (error) throw error;
+      const days = new Map();
+      for (const row of data ?? []) {
+        const day = String(row.observed_at).slice(0, 10);
+        const item = days.get(day) ?? { date: day, total: 0, active: 0, expired: 0, cleared: 0 };
+        item.total += 1;
+        if (row.status in item) item[row.status] += 1;
+        days.set(day, item);
+      }
+      return { generated_at: new Date().toISOString(), real_reports_only: true, days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)) };
+    },
+
+    async createVerifiedPlace({ actorId, place }) {
       const admin = adminClientFor();
-      const status = { approve: 'approved', reject: 'rejected', clear: 'cleared' }[action];
-      if (!status) {
+      const row = {
+        name: place.name.trim(), type: place.type, latitude: Number(place.latitude), longitude: Number(place.longitude),
+        address: place.address || null, contact: place.contact || null, source_name: place.source_name.trim(),
+        source_url: place.source_url || null, last_verified_at: place.last_verified_at, is_verified: true, created_by: actorId,
+      };
+      const { data, error } = await admin.from('verified_places').insert(row)
+        .select('id,name,type,latitude,longitude,address,contact,source_name,source_url,last_verified_at,is_verified').single();
+      if (error) throw error;
+      const { error: auditError } = await admin.from('audit_logs').insert({
+        actor_id: actorId, action: 'place.verified', target_type: 'verified_place', target_id: data.id,
+        metadata: { type: data.type, source_name: data.source_name },
+      });
+      if (auditError) throw auditError;
+      return data;
+    },
+
+    async moderate({ actorId, reportId, action, note }) {
+      const allowed = ['approve', 'reject', 'clear'];
+      if (!allowed.includes(action)) {
         const error = new Error('Action must be approve, reject, or clear.');
         error.status = 400;
         throw error;
       }
-      const { data: report, error: readError } = await admin.from('reports')
-        .select('id,status,is_demo').eq('id', reportId).maybeSingle();
-      if (readError) throw readError;
-      if (!report) {
-        const error = new Error('Report not found.');
-        error.status = 404;
+      const { data, error } = await adminClientFor().rpc('admin_moderate_report', {
+        p_report_id: reportId, p_actor_id: actorId, p_action: action, p_note: note || null,
+      });
+      if (error) {
+        if (error.code === 'P0002') { error.status = 404; error.message = 'Real report not found.'; }
         throw error;
       }
-      if (report.is_demo) {
-        const error = new Error('Demo reports cannot be moderated as real public reports.');
-        error.status = 409;
-        throw error;
-      }
-      const { error: updateError } = await admin.from('reports').update({ status }).eq('id', reportId);
-      if (updateError) throw updateError;
-      const { error: actionError } = await admin.from('moderation_actions')
-        .insert({ report_id: reportId, actor_id: actorId, action, note: note || null });
-      if (actionError) throw actionError;
-      const { error: auditError } = await admin.from('audit_logs')
-        .insert({ actor_id: actorId, action: `report.${action}`, target_type: 'report', target_id: reportId, metadata: { note: note || null } });
-      if (auditError) throw auditError;
-      return { report_id: reportId, status };
+      return { report_id: reportId, status: data };
     },
 
     async setSimulation({ actorId, name, scenarioType, areaName, payload, active }) {

@@ -74,6 +74,7 @@ export default function Report() {
       await refreshQueue();
     };
     refreshQueue();
+    sync();
     window.addEventListener('online', sync);
     return () => { active = false; window.removeEventListener('online', sync); };
   }, []);

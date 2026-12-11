@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Building2, Compass, LifeBuoy, MapPin, Mountain, ArrowRight } from 'lucide-react';
+import { Building2, LifeBuoy, MapPin, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState, FilterChip, StatusPill } from '@/components/ui/floodroute-primitives';
@@ -17,7 +17,6 @@ const CATEGORIES = [
   { key: 'all', label: 'All assistance', icon: LifeBuoy },
   { key: 'shelter', label: 'Shelters', icon: Building2 },
   { key: 'hospital', label: 'Hospitals', icon: Building2 },
-  { key: 'high_ground', label: 'High ground', icon: Mountain },
 ];
 
 export default function PlacesPage() {
@@ -49,7 +48,7 @@ export default function PlacesPage() {
   useEffect(() => {
     const controller = new AbortController();
     setPlacesState({ loading: true, places: [], error: '' });
-    fetchVerifiedPlaces(category === 'all' || category === 'high_ground' ? undefined : category, controller.signal)
+    fetchVerifiedPlaces(category === 'all' ? undefined : category, controller.signal)
       .then((data) => setPlacesState({ loading: false, places: data.places ?? [], error: '' }))
       .catch((error) => { if (error.name !== 'AbortError') setPlacesState({ loading: false, places: [], error: error.message }); });
     return () => controller.abort();
@@ -81,7 +80,7 @@ export default function PlacesPage() {
         eyebrow="Geographic Discovery · Bangladesh"
         title="Shelters & Emergency Assistance Places"
         description="Explore Bangladesh divisions, inspect local weather readiness, and review verified assistance dataset status."
-        badge={<StatusPill status="online" label="Dataset Pending Phase 6" />}
+        badge={<StatusPill status="online" label="Verified directory" />}
         actions={
           <Button asChild size="sm" variant="outline" className="h-8">
             <Link to={`/map?lat=${selectedPlace.lat}&lng=${selectedPlace.lng}&zoom=13`}>

@@ -24,7 +24,7 @@ export default function OfflineStatus() {
   return (
     <div role="alert" className="sticky top-0 z-[100] flex items-center gap-2 border-b border-amber-500/50 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-900 dark:text-amber-100">
       <CloudOff className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span>OFFLINE — showing the app shell only. Flood reports and route estimates may be unavailable or outdated. Do not rely on FloodRoute for live-safe routing.</span>
+      <span>OFFLINE — cached reports, if available, may be outdated. Live route estimates are unavailable offline. Do not rely on FloodRoute for live-safe routing.</span>
     </div>
   );
 }

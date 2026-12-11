@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePageTitle } from '../hooks/usePageTitle.js';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
-import { createSimulation, fetchAdminOverview } from '../lib/api.js';
+import { createSimulation, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends } from '../lib/api.js';
 
 const TYPES = [
   { value: 'fake_rain', label: 'Fake rain' },
@@ -19,6 +19,8 @@ export default function AdminPage() {
   usePageTitle('Admin operations');
   const auth = useOptionalAuth();
   const [data, setData] = useState(null);
+  const [heatmap, setHeatmap] = useState([]);
+  const [trends, setTrends] = useState([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('Chattogram rainfall drill');
@@ -32,8 +34,10 @@ export default function AdminPage() {
     const token = auth?.session?.access_token;
     if (!token) { setLoading(false); setError('Sign in with an administrator account to access this console.'); return; }
     setLoading(true); setError('');
-    try { setData(await fetchAdminOverview(token)); }
-    catch (err) { setError(err.message || 'Admin data could not be loaded.'); }
+    try {
+      const [overview, mapData, trendData] = await Promise.all([fetchAdminOverview(token), fetchAdminHeatmap(token), fetchAdminTrends(token)]);
+      setData(overview); setHeatmap(mapData.cells ?? []); setTrends(trendData.days ?? []);
+    } catch (err) { setError(err.message || 'Admin data could not be loaded.'); }
     finally { setLoading(false); }
   }, [auth?.session?.access_token]);
 
@@ -79,6 +83,22 @@ export default function AdminPage() {
               ['Cleared', counts.cleared ?? 0],
               ['Verified places', data.verified_places ?? 0],
             ].map(([label, value]) => <Card key={label}><CardContent className="p-4"><p className="text-xs text-muted-foreground">{label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{value}</p></CardContent></Card>)}
+          </div>
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Card>
+              <CardHeader><CardTitle>Reported hazard density</CardTitle><CardDescription>Approximate coordinate buckets from real reports only. Not a flood-extent or safety map.</CardDescription></CardHeader>
+              <CardContent className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {heatmap.slice(0, 12).map((cell) => <div key={`${cell.latitude}-${cell.longitude}`} className="rounded-lg border p-2"><p className="font-mono text-[10px] text-muted-foreground">{cell.latitude.toFixed(2)}, {cell.longitude.toFixed(2)}</p><p className="text-lg font-bold">{cell.total}</p><p className="text-[10px] text-muted-foreground">reported observations</p></div>)}
+                {heatmap.length === 0 && <p className="text-xs text-muted-foreground">No real report density cells yet.</p>}
+              </CardContent>
+            </Card>
+            <Card>
+              <CardHeader><CardTitle>14-day report trend</CardTitle><CardDescription>Daily community observations, excluding demo records.</CardDescription></CardHeader>
+              <CardContent className="space-y-2">
+                {trends.map((day) => <div key={day.date} className="grid grid-cols-[5rem_1fr_2rem] items-center gap-2 text-xs"><span className="font-mono text-muted-foreground">{day.date.slice(5)}</span><div className="h-2 overflow-hidden rounded bg-secondary"><div className="h-full rounded bg-primary" style={{ width: `${Math.min(100, day.total * 10)}%` }} /></div><strong>{day.total}</strong></div>)}
+                {trends.length === 0 && <p className="text-xs text-muted-foreground">No reports in the selected period.</p>}
+              </CardContent>
+            </Card>
           </div>
           <Card>
             <CardHeader><CardTitle className="flex items-center gap-2"><Database className="h-4 w-4" />Report confirmation statistics</CardTitle><CardDescription>Counts from stored verification votes. Real report aggregate excludes is_demo rows.</CardDescription></CardHeader>
