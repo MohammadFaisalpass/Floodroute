@@ -113,7 +113,8 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
         const key = `${lat.toFixed(2)},${lng.toFixed(2)}`;
         const item = buckets.get(key) ?? { latitude: lat, longitude: lng, total: 0, active: 0, cleared: 0, expired: 0 };
         item.total += 1;
-        if (row.status in item) item[row.status] += 1;
+        const bucketStatus = row.status === 'approved' ? 'active' : row.status;
+        if (bucketStatus in item) item[bucketStatus] += 1;
         buckets.set(key, item);
       }
       return { generated_at: new Date().toISOString(), real_reports_only: true, cells: [...buckets.values()], note: 'Approximate report-density cells, not a complete flood-extent map.' };
