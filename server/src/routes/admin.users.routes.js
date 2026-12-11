@@ -1,0 +1,80 @@
+import { Router } from 'express';
+import { getAdminClient } from '../lib/supabase.js';
+
+const router = Router();
+const admin = () => getAdminClient();
+
+async function countAdmins(client) {
+  const { count, error } = await client.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin');
+  if (error) throw error;
+  return count ?? 0;
+}
+
+// List Auth users and their public profile roles. Never expose password or token fields.
+router.get('/', async (_req, res, next) => {
+  try {
+    const client = admin();
+    const [{ data: profiles, error: profileError }, { data: authData, error: authError }] = await Promise.all([
+      client.from('profiles').select('id,display_name,role,area_id,created_at').order('created_at', { ascending: false }).limit(500),
+      client.auth.admin.listUsers({ page: 1, perPage: 500 }),
+    ]);
+    if (profileError) throw profileError;
+    if (authError) throw authError;
+    const emailById = new Map((authData.users ?? []).map((user) => [user.id, user.email ?? null]));
+    return res.json({ users: (profiles ?? []).map((profile) => ({ ...profile, email: emailById.get(profile.id) ?? null, banned_until: authData.users?.find((u) => u.id === profile.id)?.banned_until ?? null })) });
+  } catch (error) { return next(error); }
+});
+
+// Invite by email; Supabase sends the invite link. No password is set or returned here.
+router.post('/invite', async (req, res, next) => {
+  try {
+    const email = String(req.body?.email ?? '').trim().toLowerCase();
+    const displayName = String(req.body?.display_name ?? '').trim();
+    const role = req.body?.role === 'admin' ? 'admin' : 'citizen';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'validation_error', message: 'Enter a valid email address.' });
+    if (displayName.length > 100) return res.status(400).json({ error: 'validation_error', message: 'Display name is too long.' });
+    const client = admin();
+    const { data, error } = await client.auth.admin.inviteUserByEmail(email, { data: displayName ? { display_name: displayName } : {} });
+    if (error) throw error;
+    const user = data.user;
+    if (!user?.id) throw new Error('Supabase did not return the invited user.');
+    const { error: profileError } = await client.from('profiles').upsert({ id: user.id, display_name: displayName || null, role, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+    if (profileError) throw profileError;
+    return res.status(201).json({ user: { id: user.id, email, display_name: displayName || null, role }, invited: true });
+  } catch (error) { return next(error); }
+});
+
+router.patch('/:id/role', async (req, res, next) => {
+  try {
+    const targetId = req.params.id;
+    const role = req.body?.role;
+    if (!['admin', 'citizen'].includes(role)) return res.status(400).json({ error: 'validation_error', message: 'Role must be admin or citizen.' });
+    if (targetId === req.auth.user.id) return res.status(400).json({ error: 'self_change_blocked', message: 'You cannot change your own administrator role.' });
+    const client = admin();
+    const { data: target, error: targetError } = await client.from('profiles').select('id,role').eq('id', targetId).maybeSingle();
+    if (targetError) throw targetError;
+    if (!target) return res.status(404).json({ error: 'not_found', message: 'User profile not found.' });
+    if (target.role === 'admin' && role !== 'admin' && await countAdmins(client) <= 1) return res.status(409).json({ error: 'last_admin', message: 'The last administrator cannot be demoted.' });
+    const { error } = await client.from('profiles').update({ role, updated_at: new Date().toISOString() }).eq('id', targetId);
+    if (error) throw error;
+    return res.json({ user_id: targetId, role });
+  } catch (error) { return next(error); }
+});
+
+// "Remove" disables sign-in instead of deleting data/report history.
+router.delete('/:id', async (req, res, next) => {
+  try {
+    const targetId = req.params.id;
+    if (targetId === req.auth.user.id) return res.status(400).json({ error: 'self_remove_blocked', message: 'You cannot disable your own account.' });
+    const client = admin();
+    const { data: target, error: targetError } = await client.from('profiles').select('id,role').eq('id', targetId).maybeSingle();
+    if (targetError) throw targetError;
+    if (!target) return res.status(404).json({ error: 'not_found', message: 'User profile not found.' });
+    if (target.role === 'admin' && await countAdmins(client) <= 1) return res.status(409).json({ error: 'last_admin', message: 'The last administrator cannot be disabled.' });
+    const { data, error } = await client.auth.admin.updateUserById(targetId, { ban_duration: '876000h' });
+    if (error) throw error;
+    return res.json({ user_id: targetId, disabled: true, banned_until: data.user?.banned_until ?? null });
+  } catch (error) { return next(error); }
+});
+
+export default router;
