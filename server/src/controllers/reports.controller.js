@@ -33,12 +33,17 @@ export function createReportsController(service, queryService) {
           });
         }
 
+        const idempotencyKey = req.get('Idempotency-Key') || null;
+        if (idempotencyKey && !isUuid(idempotencyKey)) {
+          return res.status(400).json({ error: 'validation_error', message: 'Idempotency-Key must be a UUID.' });
+        }
+
         const result = await service.createReport({
           user: req.auth.user,
           token: req.auth.token,
           input: value,
           file: req.file ?? null,
-          idempotencyKey: req.get('Idempotency-Key') || null,
+          idempotencyKey,
         });
 
         if (result.duplicate) {

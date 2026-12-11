@@ -102,7 +102,7 @@ export default function LiveMapPage() {
   const noDepthSelected = filters.depths.length === 0;
   const statuses = STATUS_MODES[filters.statusMode];
 
-  const { reports, generatedAt, loading, error, hasLoaded, live, refresh } = useMapReports({
+  const { reports, generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
     bounds,
     depths: filters.depths,
     statuses,
@@ -213,8 +213,9 @@ export default function LiveMapPage() {
         </Button>
 
         <div className="pointer-events-auto hidden items-center gap-2 rounded-lg border border-border bg-card/95 px-2.5 py-1 text-xs shadow-md backdrop-blur-xs sm:flex">
-          <StatusPill status={live} label={LIVE_LABELS[live] ?? 'Connected'} />
-          {generatedAt && (
+          <StatusPill status={stale ? 'offline' : live} label={stale ? 'Cached · stale' : LIVE_LABELS[live] ?? 'Connected'} />
+          {stale && cachedAt && <span className="font-semibold text-amber-600">Last sync {new Date(cachedAt).toLocaleString()}</span>}
+          {!stale && generatedAt && (
             <span className="text-muted-foreground">
               {new Date(generatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
             </span>
@@ -254,6 +255,7 @@ export default function LiveMapPage() {
           </div>
 
           <div className="mt-3 space-y-4">
+            {stale && <div role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">{dataWarning || 'Showing cached reports. These are not live conditions; live route planning is unavailable offline.'}</div>}
             {error && <ErrorState title="Could not load reports" message={error} onRetry={refresh} />}
 
             {hasLoaded && !error && !noDepthSelected && visibleReports.length === 0 && (

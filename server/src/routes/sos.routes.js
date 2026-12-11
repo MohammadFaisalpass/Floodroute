@@ -1,9 +1,10 @@
 import { Router } from 'express';
 import { requireAuth } from '../middleware/requireAuth.js';
 import { phase6Service } from '../services/phase6.service.js';
+import { createIpRateLimiter } from '../middleware/rateLimit.js';
 
 const router = Router();
-router.post('/simulate', requireAuth, async (req, res, next) => {
+router.post('/simulate', createIpRateLimiter({ limit: 10, windowMs: 15 * 60 * 1000 }), requireAuth, async (req, res, next) => {
   try {
     const latitude = Number(req.body?.latitude);
     const longitude = Number(req.body?.longitude);

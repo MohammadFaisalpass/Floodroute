@@ -72,7 +72,7 @@ The server and client also expose their own `test` and `build` scripts. Use Node
 - No authoritative shelter/hospital directory data has been supplied or inserted. Empty directory is intentional until verified records exist.
 - Real-phone install, offline/reconnect, IndexedDB quota, photo persistence, duplicate retry, and slow-network checks are still required.
 - The admin heatmap is a coarse report-density aggregation, not a geographic flood-extent model. Admin trend/heatmap queries are capped for pilot use and should be moved to SQL aggregate functions for scale.
-- The admin UI currently exposes protected aggregates and simulation creation; facility curation and moderation APIs exist but still need a full operator workflow UI and end-to-end tests.
+- The admin UI exposes protected aggregates, report moderation actions, verified-facility curation, and simulation create/activate/deactivate controls. End-to-end tests and a live admin-role verification remain required.
 - PWA caches the shell and exact-view report snapshots; offline routing and offline map tiles are deliberately not supported.
 - SOS is a stored demo event only, not an emergency service.
 - Public routing provider quotas/terms, backup/restore, account deletion/data retention, Supabase Storage RLS, and Vercel production deployment must be reviewed before opening a public pilot.
