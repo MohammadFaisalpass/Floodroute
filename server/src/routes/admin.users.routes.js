@@ -5,9 +5,17 @@ const router = Router();
 const admin = () => getAdminClient();
 
 async function countAdmins(client) {
-  const { count, error } = await client.from('profiles').select('id', { count: 'exact', head: true }).eq('role', 'admin');
+  const { data: admins, error } = await client.from('profiles').select('id').eq('role', 'admin');
   if (error) throw error;
-  return count ?? 0;
+  const checks = await Promise.all((admins ?? []).map(({ id }) => client.auth.admin.getUserById(id)));
+  return checks.filter(({ data, error: userError }) => !userError && data?.user && !data.user.banned_until).length;
+}
+
+async function audit(client, actorId, action, targetId, metadata = {}) {
+  const { error } = await client.from('audit_logs').insert({
+    actor_id: actorId, action, target_type: 'user', target_id: targetId, metadata,
+  });
+  if (error) throw error;
 }
 
 // List Auth users and their public profile roles. Never expose password or token fields.
@@ -40,6 +48,7 @@ router.post('/invite', async (req, res, next) => {
     if (!user?.id) throw new Error('Supabase did not return the invited user.');
     const { error: profileError } = await client.from('profiles').upsert({ id: user.id, display_name: displayName || null, role, updated_at: new Date().toISOString() }, { onConflict: 'id' });
     if (profileError) throw profileError;
+    await audit(client, req.auth.user.id, 'user.invited', user.id, { email, role });
     return res.status(201).json({ user: { id: user.id, email, display_name: displayName || null, role }, invited: true });
   } catch (error) { return next(error); }
 });
@@ -57,6 +66,7 @@ router.patch('/:id/role', async (req, res, next) => {
     if (target.role === 'admin' && role !== 'admin' && await countAdmins(client) <= 1) return res.status(409).json({ error: 'last_admin', message: 'The last administrator cannot be demoted.' });
     const { error } = await client.from('profiles').update({ role, updated_at: new Date().toISOString() }).eq('id', targetId);
     if (error) throw error;
+    await audit(client, req.auth.user.id, role === 'admin' ? 'user.promoted_admin' : 'user.demoted_citizen', targetId, { previous_role: target.role, role });
     return res.json({ user_id: targetId, role });
   } catch (error) { return next(error); }
 });
@@ -73,6 +83,7 @@ router.delete('/:id', async (req, res, next) => {
     if (target.role === 'admin' && await countAdmins(client) <= 1) return res.status(409).json({ error: 'last_admin', message: 'The last administrator cannot be disabled.' });
     const { data, error } = await client.auth.admin.updateUserById(targetId, { ban_duration: '876000h' });
     if (error) throw error;
+    await audit(client, req.auth.user.id, 'user.disabled', targetId, { previous_role: target.role });
     return res.json({ user_id: targetId, disabled: true, banned_until: data.user?.banned_until ?? null });
   } catch (error) { return next(error); }
 });
