@@ -3,7 +3,7 @@
 -- reviewed and applied. This migration does not modify or delete existing report rows.
 begin;
 
-do $
+do $phase6$
 declare missing text[] := '{}';
 begin
   if to_regclass('public.reports') is null then missing := array_append(missing, 'public.reports'); end if;
@@ -15,7 +15,7 @@ begin
   if array_length(missing, 1) > 0 then
     raise exception 'Phase 6 migration prerequisites are missing: %. Apply and verify earlier migrations first. Nothing was changed.', array_to_string(missing, ', ');
   end if;
-end $;
+end $phase6$;
 
 alter table public.reports add column if not exists idempotency_key text;
 create unique index if not exists reports_user_idempotency_key_uidx
@@ -117,7 +117,7 @@ returns text
 language plpgsql
 security definer
 set search_path = ''
-as $
+as $phase6$
 declare v_status text;
 begin
   v_status := case p_action when 'approve' then 'approved' when 'reject' then 'rejected' when 'clear' then 'cleared' else null end;
@@ -131,7 +131,7 @@ begin
     values (p_actor_id, 'report.' || p_action, 'report', p_report_id::text, jsonb_build_object('note', nullif(p_note, '')));
   return v_status;
 end;
-$;
+$phase6$;
 revoke all on function public.admin_moderate_report(uuid, uuid, text, text) from public, anon, authenticated;
 grant execute on function public.admin_moderate_report(uuid, uuid, text, text) to service_role;
 

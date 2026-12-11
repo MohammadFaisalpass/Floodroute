@@ -6,6 +6,19 @@ import { phase6Service } from '../services/phase6.service.js';
 const router = Router();
 router.use(requireAuth, requireAdmin);
 
+router.get('/moderation', async (_req, res, next) => {
+  try { return res.json({ reports: await phase6Service.getModerationQueue() }); }
+  catch (error) { return next(error); }
+});
+
+router.patch('/simulations/:id', async (req, res, next) => {
+  try {
+    if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'validation_error', message: 'active must be a boolean.' });
+    const scenario = await phase6Service.setSimulationActive({ actorId: req.auth.user.id, scenarioId: req.params.id, active: req.body.active });
+    return res.json({ scenario, simulation: true, public_reports_affected: false });
+  } catch (error) { return next(error); }
+});
+
 router.get('/heatmap', async (_req, res, next) => {
   try { return res.json(await phase6Service.getAdminHeatmap()); }
   catch (error) { return next(error); }

@@ -47,6 +47,35 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
       };
     },
 
+    async getModerationQueue() {
+      const { data, error } = await adminClientFor().from('reports')
+        .select('id,latitude,longitude,depth_category,status,observed_at,is_demo')
+        .eq('is_demo', false).in('status', ['active', 'approved'])
+        .order('observed_at', { ascending: false }).limit(100);
+      if (error) throw error;
+      return (data ?? []).filter((row) => !row.is_demo);
+    },
+
+    async setSimulationActive({ actorId, scenarioId, active }) {
+      const admin = adminClientFor();
+      const { data, error } = await admin.from('simulation_scenarios')
+        .update({ is_active: Boolean(active), updated_at: new Date().toISOString() })
+        .eq('id', scenarioId)
+        .select('id,name,scenario_type,area_name,is_active,created_at').maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        const missing = new Error('Simulation scenario not found.');
+        missing.status = 404;
+        throw missing;
+      }
+      const { error: auditError } = await admin.from('audit_logs').insert({
+        actor_id: actorId, action: active ? 'simulation.activated' : 'simulation.deactivated',
+        target_type: 'simulation_scenario', target_id: scenarioId, metadata: {},
+      });
+      if (auditError) throw auditError;
+      return data;
+    },
+
     async getAdminHeatmap() {
       const { data, error } = await adminClientFor().from('reports')
         .select('latitude,longitude,status').eq('is_demo', false).limit(5000);

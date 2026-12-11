@@ -250,3 +250,37 @@ export async function createSimulation({ accessToken, scenario }) {
   if (!res.ok) throw new Error(body.message || 'Simulation could not be created.');
   return body;
 }
+
+export async function fetchAdminHeatmap(accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/admin/heatmap`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Admin heatmap unavailable.');
+  return body;
+}
+
+export async function fetchAdminTrends(accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/admin/trends`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Admin trends unavailable.');
+  return body;
+}
+export async function fetchModerationQueue(accessToken, signal) {
+  const res = await fetch(`${API_BASE}/api/admin/moderation`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Moderation queue unavailable.');
+  return body;
+}
+
+export async function setSimulationActive({ accessToken, scenarioId, active }) {
+  const res = await fetch(`${API_BASE}/api/admin/simulations/${encodeURIComponent(scenarioId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ active }) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Simulation update failed.');
+  return body;
+}
+
+export async function createVerifiedPlace({ accessToken, place }) {
+  const res = await fetch(`${API_BASE}/api/admin/places`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(place) });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.message || 'Facility could not be added.');
+  return body;
+}

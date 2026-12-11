@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePageTitle } from '../hooks/usePageTitle.js';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
-import { createSimulation, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends } from '../lib/api.js';
+import { createSimulation, createVerifiedPlace, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
 
 const TYPES = [
   { value: 'fake_rain', label: 'Fake rain' },
@@ -21,6 +21,14 @@ export default function AdminPage() {
   const [data, setData] = useState(null);
   const [heatmap, setHeatmap] = useState([]);
   const [trends, setTrends] = useState([]);
+  const [moderation, setModeration] = useState([]);
+  const [placeName, setPlaceName] = useState('');
+  const [placeType, setPlaceType] = useState('shelter');
+  const [placeLat, setPlaceLat] = useState('');
+  const [placeLng, setPlaceLng] = useState('');
+  const [placeSource, setPlaceSource] = useState('');
+  const [placeAddress, setPlaceAddress] = useState('');
+  const [placeSourceUrl, setPlaceSourceUrl] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [name, setName] = useState('Chattogram rainfall drill');
@@ -35,13 +43,32 @@ export default function AdminPage() {
     if (!token) { setLoading(false); setError('Sign in with an administrator account to access this console.'); return; }
     setLoading(true); setError('');
     try {
-      const [overview, mapData, trendData] = await Promise.all([fetchAdminOverview(token), fetchAdminHeatmap(token), fetchAdminTrends(token)]);
-      setData(overview); setHeatmap(mapData.cells ?? []); setTrends(trendData.days ?? []);
+      const [overview, mapData, trendData, queue] = await Promise.all([fetchAdminOverview(token), fetchAdminHeatmap(token), fetchAdminTrends(token), fetchModerationQueue(token)]);
+      setData(overview); setHeatmap(mapData.cells ?? []); setTrends(trendData.days ?? []); setModeration(queue.reports ?? []);
     } catch (err) { setError(err.message || 'Admin data could not be loaded.'); }
     finally { setLoading(false); }
   }, [auth?.session?.access_token]);
 
   useEffect(() => { load(); }, [load]);
+
+  async function moderate(reportId, action) {
+    try { await moderateReport({ accessToken: auth.session.access_token, reportId, action }); await load(); }
+    catch (err) { setError(err.message || 'Moderation action failed.'); }
+  }
+
+  async function savePlace(event) {
+    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    try {
+      await createVerifiedPlace({ accessToken: auth.session.access_token, place: { name: placeName, type: placeType, latitude: Number(placeLat), longitude: Number(placeLng), address: placeAddress, source_name: placeSource, source_url: placeSourceUrl || null, last_verified_at: new Date().toISOString() } });
+      setNotice('Verified facility added with source and verification timestamp.'); setPlaceName(''); setPlaceLat(''); setPlaceLng(''); setPlaceAddress(''); setPlaceSource(''); setPlaceSourceUrl(''); await load();
+    } catch (err) { setError(err.message || 'Facility could not be saved.'); }
+    finally { setBusy(false); }
+  }
+
+  async function toggleScenario(scenario) {
+    try { await setSimulationActive({ accessToken: auth.session.access_token, scenarioId: scenario.id, active: !scenario.is_active }); await load(); }
+    catch (err) { setError(err.message || 'Simulation update failed.'); }
+  }
 
   async function runScenario(event) {
     event.preventDefault(); setBusy(true); setError(''); setNotice('');
@@ -123,10 +150,34 @@ export default function AdminPage() {
       </Card>
 
       <Card>
+        <CardHeader><CardTitle>Verified facility directory curation</CardTitle><CardDescription>Only add a facility when its location and source have been checked. Verification time is recorded at submission.</CardDescription></CardHeader>
+        <CardContent>
+          <form onSubmit={savePlace} className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1"><Label htmlFor="facility-name">Facility name</Label><Input id="facility-name" value={placeName} onChange={(e) => setPlaceName(e.target.value)} required /></div>
+            <div className="space-y-1"><Label htmlFor="facility-type">Type</Label><select id="facility-type" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={placeType} onChange={(e) => setPlaceType(e.target.value)}><option value="shelter">Shelter</option><option value="hospital">Hospital</option></select></div>
+            <div className="space-y-1"><Label htmlFor="facility-lat">Latitude</Label><Input id="facility-lat" type="number" step="any" value={placeLat} onChange={(e) => setPlaceLat(e.target.value)} required /></div>
+            <div className="space-y-1"><Label htmlFor="facility-lng">Longitude</Label><Input id="facility-lng" type="number" step="any" value={placeLng} onChange={(e) => setPlaceLng(e.target.value)} required /></div>
+            <div className="space-y-1"><Label htmlFor="facility-address">Address</Label><Input id="facility-address" value={placeAddress} onChange={(e) => setPlaceAddress(e.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="facility-source">Verification source</Label><Input id="facility-source" value={placeSource} onChange={(e) => setPlaceSource(e.target.value)} required /></div>
+            <div className="space-y-1 sm:col-span-2"><Label htmlFor="facility-url">Source URL (optional)</Label><Input id="facility-url" type="url" value={placeSourceUrl} onChange={(e) => setPlaceSourceUrl(e.target.value)} /></div>
+            <div className="sm:col-span-2"><Button disabled={busy || !auth?.session?.access_token}>Save verified facility</Button></div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Moderation queue</CardTitle><CardDescription>Only real, non-demo reports. Each action is checked by the server and written to the audit log.</CardDescription></CardHeader>
+        <CardContent className="space-y-2">
+          {moderation.length === 0 && <p className="text-sm text-muted-foreground">No real reports awaiting moderation.</p>}
+          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1"><Button size="sm" onClick={() => moderate(report.id, 'approve')}>Approve</Button><Button size="sm" variant="outline" onClick={() => moderate(report.id, 'clear')}>Clear</Button><Button size="sm" variant="destructive" onClick={() => moderate(report.id, 'reject')}>Reject</Button></div></div>)}
+        </CardContent>
+      </Card>
+
+      <Card>
         <CardHeader><CardTitle>Saved simulation scenarios</CardTitle><CardDescription>Training data only. These scenarios are not used as verified flood reports.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {(data?.simulations ?? []).length === 0 && <p className="text-sm text-muted-foreground">No scenarios saved.</p>}
-          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span></div>)}
+          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button size="sm" variant="outline" onClick={() => toggleScenario(scenario)}>{scenario.is_active ? 'Deactivate' : 'Activate'}</Button></div></div>)}
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">Last generated: {data?.generated_at ? new Date(data.generated_at).toLocaleString() : 'Not loaded'}. {data?.note}</p>
