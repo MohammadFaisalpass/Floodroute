@@ -130,7 +130,8 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
         const day = String(row.observed_at).slice(0, 10);
         const item = days.get(day) ?? { date: day, total: 0, active: 0, expired: 0, cleared: 0 };
         item.total += 1;
-        if (row.status in item) item[row.status] += 1;
+        const bucketStatus = row.status === 'approved' ? 'active' : row.status;
+        if (bucketStatus in item) item[bucketStatus] += 1;
         days.set(day, item);
       }
       return { generated_at: new Date().toISOString(), real_reports_only: true, days: [...days.values()].sort((a, b) => a.date.localeCompare(b.date)) };
