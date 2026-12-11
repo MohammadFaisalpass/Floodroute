@@ -238,16 +238,18 @@ export default function Report() {
   }
 
   if (queuedDraft) {
+    const currentQueued = queueItems.find((item) => item.idempotencyKey === queuedDraft.idempotencyKey) ?? queuedDraft;
     return (
       <div className="mx-auto max-w-xl">
         <Card role="status" className="border-amber-500/50">
           <CardHeader>
-            <CardTitle>Report saved on this device</CardTitle>
-            <CardDescription>Your draft is pending and has not been published. When the connection returns, FloodRoute will retry with the same idempotency key to avoid duplicate records.</CardDescription>
+            <CardTitle>{currentQueued.status === 'synced' ? 'Report synchronized' : currentQueued.status === 'failed' ? 'Report needs attention' : 'Report saved on this device'}</CardTitle>
+            <CardDescription>{currentQueued.status === 'synced' ? 'The server accepted this report. It is now available for normal review and publication.' : currentQueued.status === 'failed' ? (currentQueued.lastError || 'This draft could not be synchronized. Review it before submitting again.') : 'Your draft is pending and has not been published. When the connection returns, FloodRoute will retry with the same idempotency key to avoid duplicate records.'}</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <Badge variant="outline">PENDING · {queueSummary.pending}</Badge>
-            <p className="text-xs text-muted-foreground">Keep this browser's site data until synchronization completes. This is not yet a submitted flood report.</p>
+            {currentQueued.status === 'pending' && <p className="text-xs text-muted-foreground">Keep this browser's site data until synchronization completes. This is not yet a submitted flood report.</p>}
+            {currentQueued.status === 'synced' && currentQueued.reportId && <Button asChild><Link to={`/reports/${currentQueued.reportId}`}>View synchronized report</Link></Button>}
             <Button type="button" variant="outline" onClick={resetForm}>Create another report</Button>
             <Button asChild><Link to="/map">Back to map</Link></Button>
           </CardContent>
