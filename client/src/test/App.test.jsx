@@ -60,7 +60,7 @@ describe('routing', () => {
     ['/routes', 'Compare routes'],
     ['/places', 'Shelters & Emergency Assistance Places'],
     ['/login', 'Log in'],
-    ['/admin', 'Operations & Moderation Console'],
+    ['/admin', 'Admin operations console'],
     ['/nowhere', 'Page not found'],
   ])('renders %s', (path, heading) => {
     renderAt(path);
@@ -100,24 +100,11 @@ describe('home page', () => {
   });
 });
 
-describe('server status (admin console)', () => {
-  it('shows the API as healthy when the health call succeeds', async () => {
-    const fetchMock = stubFetch();
+describe('admin console authorization', () => {
+  it('does not expose admin data to signed-out visitors', async () => {
     renderAt('/admin');
-
-    expect(await screen.findByText('API Healthy')).toBeInTheDocument();
-    expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringMatching(/\/api\/health$/),
-      expect.objectContaining({ signal: expect.anything() }),
-    );
-  });
-
-  it('shows the API as unreachable, with the reason, when the server cannot be reached', async () => {
-    stubFetch({ healthReachable: false });
-    renderAt('/admin');
-
-    expect(await screen.findByText('API Unreachable')).toBeInTheDocument();
-    expect(screen.getByText('Could not reach the FloodRoute server. Is it running?')).toBeInTheDocument();
+    expect(await screen.findByText('Sign in with an administrator account to access this console.')).toBeInTheDocument();
+    expect(screen.getByText('SIMULATION CONTROL ZONE')).toBeInTheDocument();
   });
 });
 
