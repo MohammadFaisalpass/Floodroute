@@ -75,6 +75,7 @@ export default function App() {
       <Route element={<AuthLayout />}>
         <Route path="login" element={<Login />} />
         <Route path="signup" element={<Signup />} />
+        <Route path="admin/login" element={<Login adminMode />} />
       </Route>
     </Routes>
   );
