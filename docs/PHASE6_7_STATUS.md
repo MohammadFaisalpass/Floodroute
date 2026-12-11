@@ -15,7 +15,7 @@ PR: https://github.com/MohammadFaisalpass/Floodroute/pull/1
 - Authenticated SOS simulation: `POST /api/sos/simulate`; stores a private demo event and explicitly confirms that no emergency service, email or SMS was contacted.
 - Admin authorization checks `profiles.role='admin'` in the database on every protected request.
 - Admin overview, report-density cells, 14-day trends, moderation, verified-place curation and isolated simulation controls.
-- Moderation uses a service-role-only SQL function to update the report and append moderation/audit records atomically.
+- Moderation, verified-place creation, and simulation create/activate/deactivate now use service-role-only SQL RPCs that write the change and its audit event atomically.
 - Simulation scenarios are separate from public reports and do not contaminate live map/routing queries.
 - Report creation supports `Idempotency-Key`; the unique index and replay lookup prevent duplicate offline submissions.
 - IndexedDB offline report drafts preserve text/photo blobs and pending/synced/failed states.
@@ -37,6 +37,7 @@ Project: `FloodRoute` (`woiahrithujkeixjwaon`), PostgreSQL 17.11, ACTIVE_HEALTHY
 - Existing reports: 9 non-demo rows preserved; 0 demo rows. Latest observation is 2026-12-06, so the live 24-hour public map currently has 0 rows. This is expected under the lifecycle filter, not a query failure.
 - Storage bucket `report-photos` is private, limited to JPEG/PNG/WebP and 5 MB; existing policies restrict read/upload/delete to each user's own folder.
 - Two public hospital records were inserted from the official DGHS Facility Registry, with source URLs, coordinates and verification timestamps: Chattogram 250 bed General Hospital and Chattogram Medical College Hospital. Anonymous read access was tested. No shelter records were guessed or seeded.
+- Atomic admin RPCs were applied and verified: anon/authenticated cannot execute them; service_role can. All have fixed search_path.
 
 ### Migration history caveat
 Phase 3/4/5 objects are present in the live schema, but their original migration versions are not present in the current Supabase migration ledger. Do not blindly re-run reconstructed Phase 3/4/5 migrations on production. Reconcile the historical migration ledger against the live schema using a reviewed baseline/repair plan before any future production migration rollout.
@@ -65,6 +66,8 @@ The GitHub Actions Test and Build job passed for the security-fix commit, includ
 - [x] All 14 public tables have RLS enabled.
 - [x] Existing 9 real reports preserved; no demo reports added.
 - [x] Two verified public hospitals added from DGHS registry.
+- [x] Admin place/simulation changes and audit records are atomic; service-role-only RPC grants verified.
+- [x] Phase 6 service unit tests added for atomic RPC calls and user-scoped SOS writes.
 - [x] Anonymous verified-place read tested.
 - [x] Security-fix commit CI and frontend production build passed.
 - [ ] Admin account confirmed and role assigned.
