@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePageTitle } from '../hooks/usePageTitle.js';
+import AdminUsersPanel from '../components/AdminUsersPanel.jsx';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
 import { createSimulation, createVerifiedPlace, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
 
@@ -135,6 +136,8 @@ export default function AdminPage() {
           </Card>
         </>
       )}
+
+      <AdminUsersPanel />
 
       <Card>
         <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Create isolated simulation</CardTitle><CardDescription>Does not insert into reports, alter live route scores, send notifications, or change public map data.</CardDescription></CardHeader>
