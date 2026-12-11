@@ -22,6 +22,11 @@ create unique index if not exists reports_user_idempotency_key_uidx
   on public.reports (user_id, idempotency_key)
   where idempotency_key is not null;
 
+-- Phase 2 granted INSERT only on an explicit column list. Offline sync now also
+-- needs this single client-generated key for safe replay detection.
+grant select (idempotency_key) on public.reports to authenticated;
+grant insert (idempotency_key) on public.reports to authenticated;
+
 create table if not exists public.verified_places (
   id uuid primary key default gen_random_uuid(),
   name text not null check (char_length(btrim(name)) between 2 and 180),
