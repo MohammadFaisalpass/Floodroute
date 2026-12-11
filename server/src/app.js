@@ -10,6 +10,10 @@ import routes from './routes/index.js';
 export function createApp() {
   const app = express();
 
+  // Vercel places one trusted proxy in front of the function. Trust only that hop so
+  // req.ip resolves from X-Forwarded-For without trusting arbitrary client-supplied chains.
+  app.set('trust proxy', 1);
+
   // The API is called from a different origin (the Vite app), so allow cross-origin reads;
   // CORS (src/config/cors.js) still decides which origins may call it.
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
