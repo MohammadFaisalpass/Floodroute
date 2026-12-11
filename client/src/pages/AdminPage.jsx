@@ -6,6 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { usePageTitle } from '../hooks/usePageTitle.js';
+import { supabase } from '../lib/supabaseClient.js';
 import AdminUsersPanel from '../components/AdminUsersPanel.jsx';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
 import { createSimulation, createVerifiedPlace, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
@@ -38,17 +39,29 @@ export default function AdminPage() {
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [roleStatus, setRoleStatus] = useState('checking');
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!auth?.user) { setRoleStatus('anonymous'); return undefined; }
+    setRoleStatus('checking');
+    supabase.from('profiles').select('role').eq('id', auth.user.id).maybeSingle().then(({ data: profile, error: profileError }) => {
+      if (cancelled) return;
+      setRoleStatus(!profileError && profile?.role === 'admin' ? 'admin' : 'denied');
+    }).catch(() => { if (!cancelled) setRoleStatus('denied'); });
+    return () => { cancelled = true; };
+  }, [auth?.user?.id]);
 
   const load = useCallback(async () => {
     const token = auth?.session?.access_token;
-    if (!token) { setLoading(false); setError('Sign in with an administrator account to access this console.'); return; }
+    if (!token || roleStatus !== 'admin') { setLoading(false); return; }
     setLoading(true); setError('');
     try {
       const [overview, mapData, trendData, queue] = await Promise.all([fetchAdminOverview(token), fetchAdminHeatmap(token), fetchAdminTrends(token), fetchModerationQueue(token)]);
       setData(overview); setHeatmap(mapData.cells ?? []); setTrends(trendData.days ?? []); setModeration(queue.reports ?? []);
     } catch (err) { setError(err.message || 'Admin data could not be loaded.'); }
     finally { setLoading(false); }
-  }, [auth?.session?.access_token]);
+  }, [auth?.session?.access_token, roleStatus]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -86,6 +99,8 @@ export default function AdminPage() {
 
   const counts = data?.report_counts ?? {};
   if (!auth?.user) return <div className="mx-auto max-w-xl space-y-3 rounded-xl border p-6"><h1 className="text-2xl font-bold">Administrator access</h1><p className="text-sm text-muted-foreground">Sign in through the dedicated administrator portal to review reports and manage users.</p><a href="/admin/login" className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Administrator login</a></div>;
+  if (roleStatus === 'checking') return <p role="status" className="p-6 text-center text-muted-foreground">Verifying administrator permissions…</p>;
+  if (roleStatus !== 'admin') return <div className="mx-auto max-w-xl space-y-3 rounded-xl border p-6"><h1 className="text-2xl font-bold">Administrator access denied</h1><p className="text-sm text-muted-foreground">This account is not assigned the Admin role. Your Citizen session remains active.</p><a href="/map" className="inline-flex rounded-md border px-4 py-2 text-sm font-semibold">Return to public map</a></div>;
   return (
     <div className="space-y-4 fr-enter">
       <div>

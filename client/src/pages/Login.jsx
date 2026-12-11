@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -22,8 +22,30 @@ export default function Login({ adminMode = false }) {
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [adminSessionStatus, setAdminSessionStatus] = useState('idle');
 
-  if (!loading && user) return <Navigate to={redirectTo} replace />;
+  useEffect(() => {
+    let cancelled = false;
+    if (!adminMode || loading || !user) { setAdminSessionStatus('idle'); return undefined; }
+    setAdminSessionStatus('checking');
+    (async () => {
+      try {
+        const { data, error } = await supabase.from('profiles').select('role').eq('id', user.id).maybeSingle();
+        if (cancelled) return;
+        if (error || data?.role !== 'admin') {
+          setAdminSessionStatus('denied');
+          setFormError('This signed-in account does not have administrator access.');
+        } else {
+          setAdminSessionStatus('admin');
+        }
+      } catch {
+        if (!cancelled) { setAdminSessionStatus('denied'); setFormError('Could not verify administrator access.'); }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [adminMode, loading, user?.id]);
+
+  if (!loading && user && (!adminMode || adminSessionStatus === 'admin')) return <Navigate to={redirectTo} replace />;
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -42,9 +64,10 @@ export default function Login({ adminMode = false }) {
         if (userError || !userData.user) throw new Error('Could not verify your administrator session.');
         const { data: profile, error: profileError } = await supabase.from('profiles').select('role').eq('id', userData.user.id).single();
         if (profileError || profile?.role !== 'admin') {
-          await supabase.auth.signOut();
+          setAdminSessionStatus('denied');
           throw new Error('This account does not have administrator access.');
         }
+        setAdminSessionStatus('admin');
       }
       navigate(redirectTo, { replace: true });
     } catch (err) {

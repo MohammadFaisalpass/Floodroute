@@ -63,15 +63,15 @@ describe('routing', () => {
     ['/admin', 'Administrator access'],
     ['/admin/login', 'Administrator sign in'],
     ['/nowhere', 'Page not found'],
-  ])('renders %s', (path, heading) => {
+  ])('renders %s', async (path, heading) => {
     renderAt(path);
-    expect(screen.getByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument();
   });
 
-  it('keeps the public map open to signed-out visitors', () => {
+  it('keeps the public map open to signed-out visitors', async () => {
     renderAt('/map');
     expect(screen.queryByRole('heading', { level: 1, name: 'Log in' })).not.toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 1, name: 'Bangladesh 3D Map' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'Bangladesh 3D Map' })).toBeInTheDocument();
   });
 
   it('sends signed-out visitors who open /report to the login page', async () => {

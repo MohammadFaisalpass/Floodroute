@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
-import { disableAdminUser, inviteAdminUser, listAdminUsers, updateAdminUserRole } from '../lib/adminUsersApi.js';
+import { disableAdminUser, enableAdminUser, inviteAdminUser, listAdminUsers, updateAdminUserRole } from '../lib/adminUsersApi.js';
 
 export default function AdminUsersPanel() {
   const auth = useOptionalAuth();
@@ -46,6 +46,14 @@ export default function AdminUsersPanel() {
     finally { setBusy(false); }
   }
 
+  async function enable(user) {
+    if (!window.confirm(`Restore sign-in for ${user.email || user.id}?`)) return;
+    setBusy(true); setError(''); setNotice('');
+    try { await enableAdminUser(token, user.id); setNotice('Account access restored.'); await load(); }
+    catch (err) { setError(err.message || 'Account could not be re-enabled.'); }
+    finally { setBusy(false); }
+  }
+
   async function disable(user) {
     if (!window.confirm(`Disable sign-in for ${user.email || user.id}? Their reports and history will be retained.`)) return;
     setBusy(true); setError(''); setNotice('');
@@ -69,7 +77,7 @@ export default function AdminUsersPanel() {
     <Card><CardHeader><div className="flex items-center justify-between"><div><CardTitle>Registered users</CardTitle><CardDescription>{users.length} profile(s)</CardDescription></div><Button type="button" variant="outline" size="sm" onClick={load} disabled={busy}><RefreshCw className="mr-2 h-4 w-4"/>Refresh</Button></div></CardHeader>
       <CardContent className="space-y-2">{users.map(user=><div key={user.id} className="flex flex-col gap-3 rounded-lg border p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="min-w-0"><p className="truncate font-semibold">{user.display_name || user.email || user.id}</p><p className="truncate text-xs text-muted-foreground">{user.email} · {user.role}</p>{user.banned_until && <p className="text-xs text-amber-600">Disabled until {new Date(user.banned_until).toLocaleDateString()}</p>}</div>
-        <div className="flex flex-wrap gap-2">{user.role==='admin'?<Button size="sm" variant="outline" disabled={busy || user.id===auth?.user?.id} onClick={()=>changeRole(user,'citizen')}>Make Citizen</Button>:<Button size="sm" variant="outline" disabled={busy} onClick={()=>changeRole(user,'admin')}><ShieldCheck className="mr-1 h-3.5 w-3.5"/>Make Admin</Button>}<Button size="sm" variant="destructive" disabled={busy || user.id===auth?.user?.id || Boolean(user.banned_until)} onClick={()=>disable(user)}><UserX className="mr-1 h-3.5 w-3.5"/>Disable</Button></div>
+        <div className="flex flex-wrap gap-2">{user.role==='admin'?<Button size="sm" variant="outline" disabled={busy || user.id===auth?.user?.id} onClick={()=>changeRole(user,'citizen')}>Make Citizen</Button>:<Button size="sm" variant="outline" disabled={busy} onClick={()=>changeRole(user,'admin')}><ShieldCheck className="mr-1 h-3.5 w-3.5"/>Make Admin</Button>}{user.banned_until ? <Button size="sm" variant="outline" disabled={busy || user.id===auth?.user?.id} onClick={()=>enable(user)}>Enable</Button> : <Button size="sm" variant="destructive" disabled={busy || user.id===auth?.user?.id} onClick={()=>disable(user)}><UserX className="mr-1 h-3.5 w-3.5"/>Disable</Button>}</div>
       </div>)}</CardContent>
     </Card>
   </section>;
