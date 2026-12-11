@@ -83,22 +83,13 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
     },
 
     async setSimulationActive({ actorId, scenarioId, active }) {
-      const admin = adminClientFor();
-      const { data, error } = await admin.from('simulation_scenarios')
-        .update({ is_active: Boolean(active), updated_at: new Date().toISOString() })
-        .eq('id', scenarioId)
-        .select('id,name,scenario_type,area_name,is_active,created_at').maybeSingle();
-      if (error) throw error;
-      if (!data) {
-        const missing = new Error('Simulation scenario not found.');
-        missing.status = 404;
-        throw missing;
-      }
-      const { error: auditError } = await admin.from('audit_logs').insert({
-        actor_id: actorId, action: active ? 'simulation.activated' : 'simulation.deactivated',
-        target_type: 'simulation_scenario', target_id: scenarioId, metadata: {},
+      const { data, error } = await adminClientFor().rpc('admin_set_simulation_active', {
+        p_actor_id: actorId, p_scenario_id: scenarioId, p_active: Boolean(active),
       });
-      if (auditError) throw auditError;
+      if (error) {
+        if (error.code === 'P0002') { error.status = 404; error.message = 'Simulation scenario not found.'; }
+        throw error;
+      }
       return data;
     },
 
@@ -138,20 +129,19 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
     },
 
     async createVerifiedPlace({ actorId, place }) {
-      const admin = adminClientFor();
-      const row = {
-        name: place.name.trim(), type: place.type, latitude: Number(place.latitude), longitude: Number(place.longitude),
-        address: place.address || null, contact: place.contact || null, source_name: place.source_name.trim(),
-        source_url: place.source_url || null, last_verified_at: place.last_verified_at, is_verified: true, created_by: actorId,
-      };
-      const { data, error } = await admin.from('verified_places').insert(row)
-        .select('id,name,type,latitude,longitude,address,contact,source_name,source_url,last_verified_at,is_verified').single();
-      if (error) throw error;
-      const { error: auditError } = await admin.from('audit_logs').insert({
-        actor_id: actorId, action: 'place.verified', target_type: 'verified_place', target_id: data.id,
-        metadata: { type: data.type, source_name: data.source_name },
+      const { data, error } = await adminClientFor().rpc('admin_create_verified_place', {
+        p_actor_id: actorId,
+        p_name: place.name.trim(),
+        p_type: place.type,
+        p_latitude: Number(place.latitude),
+        p_longitude: Number(place.longitude),
+        p_address: place.address || null,
+        p_contact: place.contact || null,
+        p_source_name: place.source_name.trim(),
+        p_source_url: place.source_url || null,
+        p_last_verified_at: place.last_verified_at,
       });
-      if (auditError) throw auditError;
+      if (error) throw error;
       return data;
     },
 
@@ -173,21 +163,21 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
     },
 
     async setSimulation({ actorId, name, scenarioType, areaName, payload, active }) {
-      const admin = adminClientFor();
       const allowed = ['fake_rain', 'high_tide', 'waterlogging'];
       if (!allowed.includes(scenarioType)) {
         const error = new Error('Unsupported simulation scenario type.');
         error.status = 400;
         throw error;
       }
-      const row = { name, scenario_type: scenarioType, area_name: areaName, payload: payload ?? {}, is_active: Boolean(active), created_by: actorId };
-      const { data, error } = await admin.from('simulation_scenarios').insert(row)
-        .select('id,name,scenario_type,area_name,payload,is_active,created_at').single();
-      if (error) throw error;
-      await admin.from('audit_logs').insert({
-        actor_id: actorId, action: 'simulation.created', target_type: 'simulation_scenario',
-        target_id: data.id, metadata: { scenario_type: scenarioType, area_name: areaName, is_active: Boolean(active) },
+      const { data, error } = await adminClientFor().rpc('admin_create_simulation', {
+        p_actor_id: actorId,
+        p_name: name,
+        p_scenario_type: scenarioType,
+        p_area_name: areaName,
+        p_payload: payload ?? {},
+        p_active: Boolean(active),
       });
+      if (error) throw error;
       return data;
     },
   };
