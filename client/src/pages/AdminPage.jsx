@@ -38,6 +38,7 @@ export default function AdminPage() {
   const [type, setType] = useState('fake_rain');
   const [active, setActive] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [actionBusy, setActionBusy] = useState('');
   const [notice, setNotice] = useState('');
   const [roleStatus, setRoleStatus] = useState('checking');
 
@@ -66,8 +67,18 @@ export default function AdminPage() {
   useEffect(() => { load(); }, [load]);
 
   async function moderate(reportId, action) {
-    try { await moderateReport({ accessToken: auth.session.access_token, reportId, action }); await load(); }
-    catch (err) { setError(err.message || 'Moderation action failed.'); }
+    const key = `${reportId}:${action}`;
+    if (actionBusy) return;
+    setActionBusy(key); setError(''); setNotice('');
+    try {
+      const result = await moderateReport({ accessToken: auth.session.access_token, reportId, action });
+      setNotice(`Report ${reportId} updated: ${result.status || action}.`);
+      await load();
+    } catch (err) {
+      setError(err.message || 'Moderation action failed.');
+    } finally {
+      setActionBusy('');
+    }
   }
 
   async function savePlace(event) {
@@ -80,8 +91,18 @@ export default function AdminPage() {
   }
 
   async function toggleScenario(scenario) {
-    try { await setSimulationActive({ accessToken: auth.session.access_token, scenarioId: scenario.id, active: !scenario.is_active }); await load(); }
-    catch (err) { setError(err.message || 'Simulation update failed.'); }
+    if (actionBusy) return;
+    setActionBusy(`simulation:${scenario.id}`); setError(''); setNotice('');
+    try {
+      const nextActive = !scenario.is_active;
+      await setSimulationActive({ accessToken: auth.session.access_token, scenarioId: scenario.id, active: nextActive });
+      setNotice(`Simulation "${scenario.name}" ${nextActive ? 'activated' : 'deactivated'} successfully. This changes simulation state only; real reports remain untouched.`);
+      await load();
+    } catch (err) {
+      setError(err.message || 'Simulation update failed.');
+    } finally {
+      setActionBusy('');
+    }
   }
 
   async function runScenario(event) {
@@ -188,7 +209,7 @@ export default function AdminPage() {
         <CardHeader><CardTitle>Moderation queue</CardTitle><CardDescription>Only real, non-demo reports. Each action is checked by the server and written to the audit log.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {moderation.length === 0 && <p className="text-sm text-muted-foreground">No real reports awaiting moderation.</p>}
-          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1"><Button size="sm" onClick={() => moderate(report.id, 'approve')}>Approve</Button><Button size="sm" variant="outline" onClick={() => moderate(report.id, 'clear')}>Clear</Button><Button size="sm" variant="destructive" onClick={() => moderate(report.id, 'reject')}>Reject</Button></div></div>)}
+          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1"><Button size="sm" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'approve')}>{actionBusy === `${report.id}:approve` ? 'Saving…' : 'Approve'}</Button><Button size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'clear')}>{actionBusy === `${report.id}:clear` ? 'Saving…' : 'Clear'}</Button><Button size="sm" variant="destructive" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'reject')}>{actionBusy === `${report.id}:reject` ? 'Saving…' : 'Reject'}</Button></div></div>)}
         </CardContent>
       </Card>
 
@@ -196,7 +217,7 @@ export default function AdminPage() {
         <CardHeader><CardTitle>Saved simulation scenarios</CardTitle><CardDescription>Training data only. These scenarios are not used as verified flood reports.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {(data?.simulations ?? []).length === 0 && <p className="text-sm text-muted-foreground">No scenarios saved.</p>}
-          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button size="sm" variant="outline" onClick={() => toggleScenario(scenario)}>{scenario.is_active ? 'Deactivate' : 'Activate'}</Button></div></div>)}
+          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => toggleScenario(scenario)}>{actionBusy === `simulation:${scenario.id}` ? 'Saving…' : scenario.is_active ? 'Deactivate' : 'Activate'}</Button></div></div>)}
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">Last generated: {data?.generated_at ? new Date(data.generated_at).toLocaleString() : 'Not loaded'}. {data?.note}</p>
