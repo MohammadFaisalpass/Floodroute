@@ -82,6 +82,14 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
       return (data ?? []).filter((row) => !row.is_demo);
     },
 
+    async listActiveSimulations() {
+      const { data, error } = await adminClientFor().from('simulation_scenarios')
+        .select('id,name,scenario_type,area_name,payload,is_active,created_at')
+        .eq('is_active', true).order('created_at', { ascending: false }).limit(50);
+      if (error) throw error;
+      return data ?? [];
+    },
+
     async setSimulationActive({ actorId, scenarioId, active }) {
       const { data, error } = await adminClientFor().rpc('admin_set_simulation_active', {
         p_actor_id: actorId, p_scenario_id: scenarioId, p_active: Boolean(active),
