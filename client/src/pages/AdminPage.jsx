@@ -110,7 +110,7 @@ export default function AdminPage() {
     try {
       const result = await createSimulation({
         accessToken: auth.session.access_token,
-        scenario: { name, area_name: area, scenario_type: type, active, payload: { rainfall_mm_per_hour: type === 'fake_rain' ? 35 : null, tide_level: type === 'high_tide' ? 'high' : null, note: 'Isolated training scenario. Does not create public flood reports.' } },
+        scenario: { name, area_name: area, scenario_type: type, active, payload: { rainfall_mm_per_hour: type === 'fake_rain' ? 35 : null, tide_level: type === 'high_tide' ? 'high' : null, waterlogging_level: type === 'waterlogging' ? 'moderate' : null, note: 'Visual-only training overlay. Does not create public flood reports or affect route scores.' } },
       });
       setNotice(`Simulation scenario created: ${result.scenario.id}`);
       await load();
@@ -132,7 +132,7 @@ export default function AdminPage() {
 
       <Alert className="border-amber-500/60 bg-amber-500/10">
         <FlaskConical className="h-4 w-4 text-amber-600" />
-        <AlertDescription><strong>SIMULATION CONTROL ZONE</strong> — scenario records are isolated from real reports and must never be interpreted as current flood observations.</AlertDescription>
+        <AlertDescription><strong>SIMULATION CONTROL ZONE</strong> — active scenarios appear as purple map overlays, remain isolated from real reports, and must never be interpreted as current flood observations.</AlertDescription>
       </Alert>
 
       {error && <Alert variant="destructive"><AlertTriangle className="h-4 w-4" /><AlertDescription>{error}</AlertDescription></Alert>}
@@ -177,7 +177,7 @@ export default function AdminPage() {
       <AdminUsersPanel />
 
       <Card>
-        <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Create isolated simulation</CardTitle><CardDescription>Does not insert into reports, alter live route scores, send notifications, or change public map data.</CardDescription></CardHeader>
+        <CardHeader><CardTitle className="flex items-center gap-2"><ShieldCheck className="h-4 w-4" />Create isolated simulation</CardTitle><CardDescription>Displays a clearly labeled purple overlay on the public map when active. It never inserts fake reports, alters route scores, or sends notifications.</CardDescription></CardHeader>
         <CardContent>
           <form className="grid gap-3 sm:grid-cols-2" onSubmit={runScenario}>
             <div className="space-y-1"><Label htmlFor="scenario-name">Scenario name</Label><Input id="scenario-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} /></div>
