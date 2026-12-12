@@ -12,7 +12,6 @@ import MapFilters from '../components/MapFilters.jsx';
 import ReportList from '../components/ReportList.jsx';
 import ReportDetailPanel from '../components/ReportDetailPanel.jsx';
 import { useMapReports } from '../hooks/useMapReports.js';
-import { fetchActiveSimulations } from '../lib/api.js';
 import {
   BANGLADESH_BOUNDS,
   BANGLADESH_CENTER,
@@ -51,26 +50,10 @@ export default function LiveMapPage() {
   const [selected, setSelected] = useState(null);
   const [flyTarget, setFlyTarget] = useState(null);
   const [searchedPlace, setSearchedPlace] = useState(null);
-  const [activeSimulations, setActiveSimulations] = useState([]);
 
   const [railOpen, setRailOpen] = useState(true);
   const [legendOpen, setLegendOpen] = useState(false);
   const [listSheetOpen, setListSheetOpen] = useState(false);
-
-  useEffect(() => {
-    let disposed = false;
-    const refreshSimulations = async () => {
-      try {
-        const result = await fetchActiveSimulations();
-        if (!disposed) setActiveSimulations(result.simulations ?? []);
-      } catch {
-        // A simulation feed outage must never block real report loading.
-      }
-    };
-    refreshSimulations();
-    const interval = window.setInterval(refreshSimulations, 60_000);
-    return () => { disposed = true; window.clearInterval(interval); };
-  }, []);
 
   useEffect(() => {
     const latParam = Number.parseFloat(searchParams.get('lat') ?? '');
@@ -119,7 +102,7 @@ export default function LiveMapPage() {
   const noDepthSelected = filters.depths.length === 0;
   const statuses = STATUS_MODES[filters.statusMode];
 
-  const { reports, generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
+  const { reports, simulations: activeSimulations = [], generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
     bounds,
     depths: filters.depths,
     statuses,
