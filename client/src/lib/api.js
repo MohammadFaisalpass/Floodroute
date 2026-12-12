@@ -285,10 +285,3 @@ export async function createVerifiedPlace({ accessToken, place }) {
   return body;
 }
 
-/** Read-only active training scenarios for the map's clearly labeled simulation overlay. */
-export async function fetchActiveSimulations(signal) {
-  const res = await fetch(`${API_BASE}/api/simulations/active`, { signal });
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.error?.message || body.message || 'Active simulations are unavailable.');
-  return body;
-}
