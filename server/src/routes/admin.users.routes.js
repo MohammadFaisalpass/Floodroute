@@ -5,6 +5,14 @@ import { config } from '../config/env.js';
 const router = Router();
 const admin = () => getAdminClient();
 
+function inviteRedirectUrl() {
+  const appUrl = config.publicAppUrl;
+  if (!appUrl || !appUrl.startsWith('https://') || appUrl.includes('localhost')) {
+    throw Object.assign(new Error('Production invitation URL is not configured. Set PUBLIC_APP_URL to https://floodroute-flax.vercel.app.'), { status: 503, code: 'invite_redirect_not_configured' });
+  }
+  return new URL('/auth/callback', appUrl).toString();
+}
+
 async function countAdmins(client) {
   const { data: admins, error } = await client.from('profiles').select('id').eq('role', 'admin');
   if (error) throw error;
@@ -29,8 +37,13 @@ router.get('/', async (_req, res, next) => {
     ]);
     if (profileError) throw profileError;
     if (authError) throw authError;
-    const emailById = new Map((authData.users ?? []).map((user) => [user.id, user.email ?? null]));
-    return res.json({ users: (profiles ?? []).map((profile) => ({ ...profile, email: emailById.get(profile.id) ?? null, banned_until: authData.users?.find((u) => u.id === profile.id)?.banned_until ?? null })) });
+    const authUserById = new Map((authData.users ?? []).map((user) => [user.id, user]));
+    return res.json({ users: (profiles ?? []).map((profile) => {
+      const authUser = authUserById.get(profile.id);
+      return { ...profile, email: authUser?.email ?? null, banned_until: authUser?.banned_until ?? null,
+        email_confirmed_at: authUser?.email_confirmed_at ?? null, invited_at: authUser?.invited_at ?? null,
+        invitation_pending: Boolean(authUser && !authUser.email_confirmed_at) };
+    }) });
   } catch (error) { return next(error); }
 });
 
@@ -43,15 +56,11 @@ router.post('/invite', async (req, res, next) => {
     if (email.includes(' ') || email.split('@').length !== 2 || !email.split('@')[1].includes('.')) return res.status(400).json({ error: 'validation_error', message: 'Enter a valid email address.' });
     if (displayName.length > 100) return res.status(400).json({ error: 'validation_error', message: 'Display name is too long.' });
 
-    const redirectOrigin = config.clientOrigins.find((origin) => origin.startsWith('https://')) || config.clientOrigins[0];
-    if (!redirectOrigin || redirectOrigin.startsWith('http://localhost') || redirectOrigin.startsWith('https://localhost')) {
-      return res.status(503).json({ error: 'invite_redirect_not_configured', message: 'Production invitation redirect is not configured. Set CLIENT_ORIGIN to the deployed FloodRoute URL.' });
-    }
-
+    const redirectTo = inviteRedirectUrl();
     const client = admin();
     const { data, error } = await client.auth.admin.inviteUserByEmail(email, {
       data: displayName ? { display_name: displayName } : {},
-      redirectTo: new URL('/auth/callback', redirectOrigin).toString(),
+      redirectTo,
     });
     if (error) throw error;
     const user = data.user;
@@ -59,7 +68,32 @@ router.post('/invite', async (req, res, next) => {
     const { error: profileError } = await client.from('profiles').upsert({ id: user.id, display_name: displayName || null, role, updated_at: new Date().toISOString() }, { onConflict: 'id' });
     if (profileError) throw profileError;
     await audit(client, req.auth.user.id, 'user.invited', user.id, { email, role });
-    return res.status(201).json({ user: { id: user.id, email, display_name: displayName || null, role }, invited: true, redirect_to: new URL('/auth/callback', redirectOrigin).toString() });
+    return res.status(201).json({ user: { id: user.id, email, display_name: displayName || null, role }, invited: true, redirect_to: redirectTo });
+  } catch (error) { return next(error); }
+});
+
+
+// Resend a fresh invitation for an existing, not-yet-confirmed account.
+// There is no app-level resend counter; Supabase's own email/rate limits still apply.
+router.post('/:id/resend-invite', async (req, res, next) => {
+  try {
+    const targetId = req.params.id;
+    const client = admin();
+    const { data: userData, error: userError } = await client.auth.admin.getUserById(targetId);
+    if (userError) throw userError;
+    const target = userData?.user;
+    if (!target?.email) return res.status(404).json({ error: 'not_found', message: 'User or email address not found.' });
+    if (target.email_confirmed_at) return res.status(409).json({ error: 'already_confirmed', message: 'This user has already confirmed their email. Use password reset if they cannot sign in.' });
+
+    const redirectTo = inviteRedirectUrl();
+    const { data, error } = await client.auth.admin.inviteUserByEmail(target.email, {
+      data: target.user_metadata ?? {},
+      redirectTo,
+    });
+    if (error) throw error;
+    const invitedUserId = data.user?.id ?? targetId;
+    await audit(client, req.auth.user.id, 'user.invitation_resent', invitedUserId, { email: target.email });
+    return res.json({ user_id: invitedUserId, email: target.email, resent: true, redirect_to: redirectTo });
   } catch (error) { return next(error); }
 });
 
