@@ -8,6 +8,7 @@ import geocodeRoutes from './geocode.routes.js';
 import placesRoutes from './places.routes.js';
 import sosRoutes from './sos.routes.js';
 import adminRoutes from './admin.routes.js';
+import simulationsRoutes from './simulations.routes.js';
 
 const router = Router();
 
@@ -19,6 +20,7 @@ router.use('/forecasts', forecastsRoutes);
 router.use('/geocode', geocodeRoutes);
 router.use('/places', placesRoutes);
 router.use('/sos', sosRoutes);
+router.use('/simulations', simulationsRoutes);
 router.use('/admin', adminRoutes);
 
 export default router;
