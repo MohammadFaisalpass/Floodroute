@@ -6,7 +6,7 @@ async function request(path, token, options = {}) {
     headers: { Authorization: `Bearer ${token}`, ...(options.body ? { 'Content-Type': 'application/json' } : {}), ...options.headers },
   });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(body.message || 'User management request failed.');
+  if (!response.ok) throw new Error(body.error?.message || body.message || 'User management request failed.');
   return body;
 }
 export const listAdminUsers = (token) => request('', token);
