@@ -23,11 +23,6 @@ const clientOrigins = toOriginList(
   process.env.CLIENT_ORIGIN || (isProduction ? '' : 'http://localhost:5173'),
 );
 
-// Canonical public SPA URL used in authentication emails. Do not derive this
-// from the first CORS origin: deployments may list Preview/local origins first.
-const publicAppUrl = clean(process.env.PUBLIC_APP_URL)
-  || (isProduction ? 'https://floodroute-flax.vercel.app' : 'http://localhost:5173');
-
 if (isProduction && clientOrigins.length === 0) {
   throw new Error('CLIENT_ORIGIN must be set in production so CORS can be restricted.');
 }
@@ -37,6 +32,12 @@ const clean = (value) => {
   const trimmed = (value || '').trim();
   return trimmed && !placeholder.test(trimmed) ? trimmed : '';
 };
+
+// Canonical public SPA URL used in authentication emails. Do not derive this
+// from the first CORS origin: deployments may list Preview/local origins first.
+const publicAppUrl = clean(process.env.PUBLIC_APP_URL)
+  || (isProduction ? 'https://floodroute-flax.vercel.app' : 'http://localhost:5173');
+
 
 export const config = Object.freeze({
   nodeEnv,
