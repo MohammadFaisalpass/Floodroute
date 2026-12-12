@@ -40,11 +40,11 @@ router.post('/invite', async (req, res, next) => {
     const email = String(req.body?.email ?? '').trim().toLowerCase();
     const displayName = String(req.body?.display_name ?? '').trim();
     const role = req.body?.role === 'admin' ? 'admin' : 'citizen';
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) return res.status(400).json({ error: 'validation_error', message: 'Enter a valid email address.' });
+    if (email.includes(' ') || email.split('@').length !== 2 || !email.split('@')[1].includes('.')) return res.status(400).json({ error: 'validation_error', message: 'Enter a valid email address.' });
     if (displayName.length > 100) return res.status(400).json({ error: 'validation_error', message: 'Display name is too long.' });
 
-    const redirectOrigin = config.clientOrigins.find((origin) => /^https:\\/\\//i.test(origin)) || config.clientOrigins[0];
-    if (!redirectOrigin || /^https?:\\/\\/localhost(?::|$)/i.test(redirectOrigin)) {
+    const redirectOrigin = config.clientOrigins.find((origin) => origin.startsWith('https://')) || config.clientOrigins[0];
+    if (!redirectOrigin || redirectOrigin.startsWith('http://localhost') || redirectOrigin.startsWith('https://localhost')) {
       return res.status(503).json({ error: 'invite_redirect_not_configured', message: 'Production invitation redirect is not configured. Set CLIENT_ORIGIN to the deployed FloodRoute URL.' });
     }
 
