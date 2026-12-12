@@ -2,7 +2,7 @@ name: FloodRoute CI
 
 on:
   push:
-    branches: [main, develop, phase6-7-pilot, admin-auth-hardening]
+    branches: [main, develop, phase6-7-pilot, admin-auth-hardening, fix-vercel-admin-api-routing]
   pull_request:
     branches: [main, develop]
 
