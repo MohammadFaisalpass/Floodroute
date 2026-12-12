@@ -15,3 +15,5 @@ export const updateAdminUserRole = (token, id, role) => request(`/${encodeURICom
 export const disableAdminUser = (token, id) => request(`/${encodeURIComponent(id)}`, token, { method: 'DELETE' });
 
 export const enableAdminUser = (token, id) => request(`/${encodeURIComponent(id)}/enable`, token, { method: 'POST' });
+
+export const resendAdminUserInvitation = (token, id) => request(`/${encodeURIComponent(id)}/resend-invite`, token, { method: 'POST' });
