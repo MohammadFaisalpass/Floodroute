@@ -1,8 +1,9 @@
 import { isUuid, validateCreateReport } from '../validators/report.validator.js';
 import { validateNearbyQuery } from '../validators/nearby.validator.js';
 import { DUPLICATE_RADIUS_M, DUPLICATE_WINDOW_MS } from '../services/report.service.js';
+import { phase6Service } from '../services/phase6.service.js';
 
-export function createReportsController(service, queryService) {
+export function createReportsController(service, queryService, simulationService = phase6Service) {
   return {
     async nearby(req, res, next) {
       try {
@@ -15,8 +16,12 @@ export function createReportsController(service, queryService) {
           });
         }
         const result = await queryService.findNearby(value);
+        // Simulation data is kept separate from report rows and is never used for route scoring.
+        let simulations = [];
+        try { simulations = await simulationService.listActiveSimulations(); }
+        catch { /* A simulation feed outage must not block real report loading. */ }
         res.set('Cache-Control', 'no-store'); // the map should always see current data
-        return res.json(result);
+        return res.json({ ...result, simulations, simulation_only: true });
       } catch (err) {
         return next(err);
       }
