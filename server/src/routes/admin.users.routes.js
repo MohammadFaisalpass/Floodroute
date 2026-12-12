@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { getAdminClient } from '../lib/supabase.js';
+import { config } from '../config/env.js';
 
 const router = Router();
 const admin = () => getAdminClient();
@@ -33,23 +34,32 @@ router.get('/', async (_req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-// Invite by email; Supabase sends the invite link. No password is set or returned here.
+// Invite links must return to the deployed SPA, never the local Vite development server.
 router.post('/invite', async (req, res, next) => {
   try {
     const email = String(req.body?.email ?? '').trim().toLowerCase();
     const displayName = String(req.body?.display_name ?? '').trim();
     const role = req.body?.role === 'admin' ? 'admin' : 'citizen';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return res.status(400).json({ error: 'validation_error', message: 'Enter a valid email address.' });
+    if (email.includes(' ') || email.split('@').length !== 2 || !email.split('@')[1].includes('.')) return res.status(400).json({ error: 'validation_error', message: 'Enter a valid email address.' });
     if (displayName.length > 100) return res.status(400).json({ error: 'validation_error', message: 'Display name is too long.' });
+
+    const redirectOrigin = config.clientOrigins.find((origin) => origin.startsWith('https://')) || config.clientOrigins[0];
+    if (!redirectOrigin || redirectOrigin.startsWith('http://localhost') || redirectOrigin.startsWith('https://localhost')) {
+      return res.status(503).json({ error: 'invite_redirect_not_configured', message: 'Production invitation redirect is not configured. Set CLIENT_ORIGIN to the deployed FloodRoute URL.' });
+    }
+
     const client = admin();
-    const { data, error } = await client.auth.admin.inviteUserByEmail(email, { data: displayName ? { display_name: displayName } : {} });
+    const { data, error } = await client.auth.admin.inviteUserByEmail(email, {
+      data: displayName ? { display_name: displayName } : {},
+      redirectTo: new URL('/auth/callback', redirectOrigin).toString(),
+    });
     if (error) throw error;
     const user = data.user;
     if (!user?.id) throw new Error('Supabase did not return the invited user.');
     const { error: profileError } = await client.from('profiles').upsert({ id: user.id, display_name: displayName || null, role, updated_at: new Date().toISOString() }, { onConflict: 'id' });
     if (profileError) throw profileError;
     await audit(client, req.auth.user.id, 'user.invited', user.id, { email, role });
-    return res.status(201).json({ user: { id: user.id, email, display_name: displayName || null, role }, invited: true });
+    return res.status(201).json({ user: { id: user.id, email, display_name: displayName || null, role }, invited: true, redirect_to: new URL('/auth/callback', redirectOrigin).toString() });
   } catch (error) { return next(error); }
 });
 
@@ -87,7 +97,6 @@ router.delete('/:id', async (req, res, next) => {
     return res.json({ user_id: targetId, disabled: true, banned_until: data.user?.banned_until ?? null });
   } catch (error) { return next(error); }
 });
-
 
 router.post('/:id/enable', async (req, res, next) => {
   try {
