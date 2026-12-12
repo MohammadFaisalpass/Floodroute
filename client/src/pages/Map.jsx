@@ -102,7 +102,7 @@ export default function LiveMapPage() {
   const noDepthSelected = filters.depths.length === 0;
   const statuses = STATUS_MODES[filters.statusMode];
 
-  const { reports, simulations: activeSimulations = [], generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
+  const { reports, simulations = [], generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
     bounds,
     depths: filters.depths,
     statuses,
@@ -110,6 +110,9 @@ export default function LiveMapPage() {
     limit,
     enabled: !noDepthSelected,
   });
+
+  // Never render stale cached simulation overlays as if they were currently active.
+  const activeSimulations = stale ? [] : simulations;
 
   const visibleReports = useMemo(() => {
     if (noDepthSelected) return [];
