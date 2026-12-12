@@ -17,6 +17,7 @@ const REALTIME_TOPIC = 'map:reports';
 export function useMapReports({ bounds, depths, statuses, demo, limit, enabled = true }) {
   const [state, setState] = useState({
     reports: [],
+    simulations: [],
     pagination: null,
     generatedAt: null,
     cachedAt: null,
@@ -60,6 +61,7 @@ export function useMapReports({ bounds, depths, statuses, demo, limit, enabled =
         );
         setState({
           reports: body.reports,
+          simulations: body.simulations ?? [],
           pagination: body.pagination,
           generatedAt: body.generated_at,
           cachedAt: body.cached_at ?? null,
