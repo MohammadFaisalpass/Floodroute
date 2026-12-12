@@ -21,6 +21,10 @@ export function errorHandler(err, req, res, next) {
 
   if (err instanceof AppError) {
     ({ statusCode, code, message, details } = err);
+  } else if (Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599) {
+    statusCode = err.status;
+    code = typeof err.code === 'string' && /^[A-Z0-9_]+$/.test(err.code) ? err.code : 'REQUEST_FAILED';
+    message = err.message || 'The request could not be completed.';
   } else if (err?.type === 'entity.parse.failed') {
     statusCode = 400;
     code = 'INVALID_JSON';
