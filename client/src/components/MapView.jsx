@@ -35,6 +35,7 @@ function reportsToGeoJson(reports, selectedId) {
 
 export default function MapView({
   reports = [],
+  simulationAreas = [],
   selectedId,
   onSelect,
   onBoundsChange,
@@ -73,6 +74,23 @@ export default function MapView({
     () => reportsToGeoJson(filteredReports, selectedId),
     [filteredReports, selectedId],
   );
+
+  const simulationGeoJson = useMemo(() => ({
+    type: 'FeatureCollection',
+    features: simulationAreas.map((scenario) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [Number(scenario.longitude), Number(scenario.latitude)] },
+      properties: {
+        id: scenario.id,
+        name: scenario.name,
+        scenario_type: scenario.scenario_type,
+        area_name: scenario.area_name,
+        rainfall_mm_per_hour: scenario.payload?.rainfall_mm_per_hour ?? null,
+        tide_level: scenario.payload?.tide_level ?? null,
+        waterlogging_level: scenario.payload?.waterlogging_level ?? null,
+      },
+    })),
+  }), [simulationAreas]);
 
   const toggleLayer = (key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -118,6 +136,38 @@ export default function MapView({
         map.addSource('flood-heatmap-src', {
           type: 'geojson',
           data: geojson,
+        });
+
+        // Training scenarios are a separate visual layer and never enter report/risk data.
+        map.addSource('simulation-zones', { type: 'geojson', data: simulationGeoJson });
+        map.addLayer({
+          id: 'simulation-zones',
+          type: 'circle',
+          source: 'simulation-zones',
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 9, 10, 17, 14, 30],
+            'circle-color': '#a855f7',
+            'circle-opacity': 0.22,
+            'circle-stroke-width': 2,
+            'circle-stroke-color': '#d8b4fe',
+          },
+        });
+        map.addLayer({
+          id: 'simulation-labels',
+          type: 'symbol',
+          source: 'simulation-zones',
+          layout: {
+            'text-field': ['concat', 'SIM · ', ['get', 'name']],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 11,
+            'text-offset': [0, 1.8],
+            'text-allow-overlap': false,
+          },
+          paint: {
+            'text-color': '#f5d0fe',
+            'text-halo-color': '#581c87',
+            'text-halo-width': 1.5,
+          },
         });
 
         map.addLayer({
@@ -312,12 +362,13 @@ export default function MapView({
       } else {
         map.getSource('flood-reports')?.setData(geojson);
         map.getSource('flood-heatmap-src')?.setData(geojson);
+        map.getSource('simulation-zones')?.setData(simulationGeoJson);
         if (map.getLayer('reports-heatmap')) {
           map.setLayoutProperty('reports-heatmap', 'visibility', layers.heatmap ? 'visible' : 'none');
         }
       }
     },
-    [geojson, layers.heatmap],
+    [geojson, simulationGeoJson, layers.heatmap],
   );
 
   useEffect(() => {
