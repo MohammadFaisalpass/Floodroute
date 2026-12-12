@@ -10,6 +10,7 @@ import NotFoundPage from './pages/NotFoundPage.jsx';
 // Phase 2 pages (replace the Phase 1 placeholders ReportPage and LoginPage)
 import Login from './pages/Login.jsx';
 import Signup from './pages/Signup.jsx';
+import AuthCallback from './pages/AuthCallback.jsx';
 import Report from './pages/Report.jsx';
 import ReportDetail from './pages/ReportDetail.jsx';
 // Phase 3 page (replaces the Phase 1 placeholder MapPage)
@@ -21,7 +22,6 @@ const Dashboard = lazy(() => import('./pages/Dashboard.jsx'));
 function PageLoading() {
   return <p role="status" className="p-6 text-center text-sm text-muted-foreground">Loading FloodRoute module…</p>;
 }
-
 
 class RouteErrorBoundary extends Component {
   constructor(props) {
@@ -72,7 +72,6 @@ export default function App() {
         <Route path="reports/:id" element={<ReportDetail />} />
         <Route path="routes" element={<Suspense fallback={<PageLoading />}><RoutesComparisonPage /></Suspense>} />
         <Route path="places" element={<RouteErrorBoundary><Suspense fallback={<PageLoading />}><PlacesPage /></Suspense></RouteErrorBoundary>} />
-        {/* Placeholder only. Route protection is added in a later phase. */}
         <Route path="admin" element={<Suspense fallback={<PageLoading />}><AdminPage /></Suspense>} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
@@ -81,6 +80,7 @@ export default function App() {
         <Route path="login" element={<Login />} />
         <Route path="signup" element={<Signup />} />
         <Route path="admin/login" element={<Login adminMode />} />
+        <Route path="auth/callback" element={<AuthCallback />} />
       </Route>
     </Routes>
   );
