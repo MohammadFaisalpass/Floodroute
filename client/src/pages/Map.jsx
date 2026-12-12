@@ -12,6 +12,7 @@ import MapFilters from '../components/MapFilters.jsx';
 import ReportList from '../components/ReportList.jsx';
 import ReportDetailPanel from '../components/ReportDetailPanel.jsx';
 import { useMapReports } from '../hooks/useMapReports.js';
+import { fetchActiveSimulations } from '../lib/api.js';
 import {
   BANGLADESH_BOUNDS,
   BANGLADESH_CENTER,
@@ -50,10 +51,26 @@ export default function LiveMapPage() {
   const [selected, setSelected] = useState(null);
   const [flyTarget, setFlyTarget] = useState(null);
   const [searchedPlace, setSearchedPlace] = useState(null);
+  const [activeSimulations, setActiveSimulations] = useState([]);
 
   const [railOpen, setRailOpen] = useState(true);
   const [legendOpen, setLegendOpen] = useState(false);
   const [listSheetOpen, setListSheetOpen] = useState(false);
+
+  useEffect(() => {
+    let disposed = false;
+    const refreshSimulations = async () => {
+      try {
+        const result = await fetchActiveSimulations();
+        if (!disposed) setActiveSimulations(result.simulations ?? []);
+      } catch {
+        // A simulation feed outage must never block real report loading.
+      }
+    };
+    refreshSimulations();
+    const interval = window.setInterval(refreshSimulations, 60_000);
+    return () => { disposed = true; window.clearInterval(interval); };
+  }, []);
 
   useEffect(() => {
     const latParam = Number.parseFloat(searchParams.get('lat') ?? '');
@@ -118,6 +135,22 @@ export default function LiveMapPage() {
     return reports.filter((r) => (r.age_minutes ?? 0) <= windowMeta.maxAgeMin);
   }, [noDepthSelected, reports, timeWindow]);
 
+  const simulationAreas = useMemo(() => activeSimulations.flatMap((scenario) => {
+    const areaName = String(scenario.area_name || '').trim().toLocaleLowerCase();
+    const match = BANGLADESH_DISTRICTS.find((district) => district.name.toLocaleLowerCase() === areaName)
+      || BANGLADESH_DIVISIONS.find((division) => division.name.toLocaleLowerCase() === areaName);
+    if (!match) return [];
+    return [{
+      id: scenario.id,
+      name: scenario.name,
+      area_name: scenario.area_name,
+      scenario_type: scenario.scenario_type,
+      payload: scenario.payload ?? {},
+      latitude: match.lat,
+      longitude: match.lng,
+    }];
+  }), [activeSimulations]);
+
   const selectedSummary = useMemo(() => {
     if (!selected) return null;
     return visibleReports.find((r) => r.id === selected.id) ?? selected.summary;
@@ -161,9 +194,22 @@ export default function LiveMapPage() {
 
   return (
     <div className="relative h-[calc(100vh-3.5rem)] w-full overflow-hidden">
-      <div role="region" aria-label="Interactive 3D flood map of Bangladesh. Use List view for a text version." className="h-full w-full">
+      {activeSimulations.length > 0 && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-30 w-[min(92vw,26rem)] -translate-x-1/2 rounded-xl border border-purple-400/60 bg-slate-950/90 p-3 text-xs text-white shadow-xl backdrop-blur">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="tracking-[0.16em] text-purple-200">SIMULATION MODE ACTIVE</strong>
+            <span className="rounded bg-purple-400/20 px-2 py-0.5 font-bold text-purple-100">{activeSimulations.length} ACTIVE</span>
+          </div>
+          <p className="mt-1 text-purple-100/80">Training overlay only · not a verified flood warning · real route scores are unchanged.</p>
+          <div className="mt-2 space-y-1">
+            {activeSimulations.slice(0, 3).map((scenario) => <p key={scenario.id} className="truncate"><span className="font-semibold">{scenario.area_name}</span> · {scenario.name} · {scenario.scenario_type.replaceAll('_', ' ')}</p>)}
+          </div>
+        </div>
+      )}
+            <div role="region" aria-label="Interactive 3D flood map of Bangladesh. Use List view for a text version." className="h-full w-full">
         <MapView
           reports={visibleReports}
+          simulationAreas={simulationAreas}
           selectedId={selectedSummary?.id}
           onSelect={handleSelect}
           onBoundsChange={setBounds}
