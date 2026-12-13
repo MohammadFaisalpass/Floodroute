@@ -11,10 +11,10 @@ import { banAdminUser, enableAdminUser, inviteAdminUser, listAdminUsers, resendA
 const BAN_DURATIONS = [
   { value: '1h', label: '1 hour' },
   { value: '24h', label: '24 hours' },
-  { value: '7d', label: '7 days' },
-  { value: '30d', label: '30 days' },
-  { value: '90d', label: '90 days' },
-  { value: '365d', label: '1 year' },
+  { value: '168h', label: '7 days' },
+  { value: '720h', label: '30 days' },
+  { value: '2160h', label: '90 days' },
+  { value: '8760h', label: '1 year' },
   { value: 'custom', label: 'Custom number of days' },
   { value: '876000h', label: 'Permanent (until an Admin lifts it)' },
 ];
@@ -77,7 +77,7 @@ export default function AdminUsersPanel() {
     if (!banTarget || !banReason.trim()) { setError('A ban reason is required.'); return; }
     setBusy(true); setError(''); setNotice('');
     try {
-      const selectedDuration = banDuration === 'custom' ? `${Number(customBanDays)}d` : banDuration;
+      const selectedDuration = banDuration === 'custom' ? `${Number(customBanDays) * 24}h` : banDuration;
       const result = await banAdminUser(token, banTarget.id, { duration: selectedDuration, reason: banReason.trim() });
       setNotice(result.permanent ? 'Permanent ban applied. Only an Admin can restore this account.' : 'Ban applied until ' + new Date(result.banned_until).toLocaleString() + '.');
       setBanTarget(null); setBanReason(''); setBanDuration('876000h'); setCustomBanDays('30');
