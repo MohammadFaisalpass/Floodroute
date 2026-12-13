@@ -105,13 +105,17 @@ export default function MapView({
     let lastTick = 0;
     const animatePulse = (now) => {
       const map = mapRef.current;
-      if (map && now - lastTick > 33 && map.getLayer('reports-pulse')) {
+      if (map && now - lastTick > 33) {
         lastTick = now;
-        const phase = (now % 2000) / 2000;
-        const radius = 10 + phase * 12;
-        const opacity = 0.42 * (1 - phase);
-        map.setPaintProperty('reports-pulse', 'circle-radius', radius);
-        map.setPaintProperty('reports-pulse', 'circle-opacity', opacity);
+        const phase = (now % 2200) / 2200;
+        if (map.getLayer('reports-pulse')) {
+          map.setPaintProperty('reports-pulse', 'circle-radius', 10 + phase * 12);
+          map.setPaintProperty('reports-pulse', 'circle-opacity', 0.42 * (1 - phase));
+        }
+        if (map.getLayer('simulation-zones')) {
+          map.setPaintProperty('simulation-zones', 'circle-radius', 26 + phase * 22);
+          map.setPaintProperty('simulation-zones', 'circle-opacity', 0.28 + (1 - phase) * 0.18);
+        }
       }
       rafId = requestAnimationFrame(animatePulse);
     };
@@ -145,10 +149,10 @@ export default function MapView({
           type: 'circle',
           source: 'simulation-zones',
           paint: {
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 9, 10, 17, 14, 30],
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 20, 10, 34, 14, 48],
             'circle-color': '#a855f7',
-            'circle-opacity': 0.22,
-            'circle-stroke-width': 2,
+            'circle-opacity': 0.34,
+            'circle-stroke-width': 3,
             'circle-stroke-color': '#d8b4fe',
           },
         });
@@ -157,7 +161,7 @@ export default function MapView({
           type: 'symbol',
           source: 'simulation-zones',
           layout: {
-            'text-field': ['concat', 'SIM · ', ['get', 'name']],
+            'text-field': ['concat', 'SIMULATION · ', ['get', 'name']],
             'text-font': ['Noto Sans Regular'],
             'text-size': 11,
             'text-offset': [0, 1.8],
