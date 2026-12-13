@@ -76,7 +76,7 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
     async getModerationQueue() {
       const { data, error } = await adminClientFor().from('reports')
         .select('id,latitude,longitude,depth_category,status,observed_at,is_demo')
-        .eq('is_demo', false).in('status', ['active', 'approved'])
+        .eq('is_demo', false).eq('status', 'active')
         .order('observed_at', { ascending: false }).limit(100);
       if (error) throw error;
       return (data ?? []).filter((row) => !row.is_demo);
