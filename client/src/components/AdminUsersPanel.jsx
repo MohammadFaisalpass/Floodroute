@@ -15,6 +15,7 @@ const BAN_DURATIONS = [
   { value: '30d', label: '30 days' },
   { value: '90d', label: '90 days' },
   { value: '365d', label: '1 year' },
+  { value: 'custom', label: 'Custom number of days' },
   { value: '876000h', label: 'Permanent (until an Admin lifts it)' },
 ];
 
@@ -28,6 +29,7 @@ export default function AdminUsersPanel() {
   const [banTarget, setBanTarget] = useState(null);
   const [banReason, setBanReason] = useState('');
   const [banDuration, setBanDuration] = useState('876000h');
+  const [customBanDays, setCustomBanDays] = useState('30');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const token = auth?.session?.access_token;
@@ -75,9 +77,10 @@ export default function AdminUsersPanel() {
     if (!banTarget || !banReason.trim()) { setError('A ban reason is required.'); return; }
     setBusy(true); setError(''); setNotice('');
     try {
-      const result = await banAdminUser(token, banTarget.id, { duration: banDuration, reason: banReason.trim() });
+      const selectedDuration = banDuration === 'custom' ? `${Number(customBanDays)}d` : banDuration;
+      const result = await banAdminUser(token, banTarget.id, { duration: selectedDuration, reason: banReason.trim() });
       setNotice(result.permanent ? 'Permanent ban applied. Only an Admin can restore this account.' : 'Ban applied until ' + new Date(result.banned_until).toLocaleString() + '.');
-      setBanTarget(null); setBanReason(''); setBanDuration('876000h');
+      setBanTarget(null); setBanReason(''); setBanDuration('876000h'); setCustomBanDays('30');
       await load();
     } catch (err) { setError(err.message || 'Could not ban this user.'); }
     finally { setBusy(false); }
@@ -106,8 +109,9 @@ export default function AdminUsersPanel() {
     {banTarget && <Card className="border-destructive/50"><CardHeader><div className="flex items-center justify-between"><div><CardTitle className="flex items-center gap-2"><Ban className="h-4 w-4"/>Ban {banTarget.email}</CardTitle><CardDescription>Explain the reason and choose how long sign-in should be blocked.</CardDescription></div><Button type="button" variant="ghost" size="icon" onClick={()=>setBanTarget(null)} aria-label="Close ban form"><X className="h-4 w-4"/></Button></div></CardHeader>
       <CardContent><form onSubmit={confirmBan} className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1"><Label htmlFor="ban-duration">Ban duration</Label><select id="ban-duration" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={banDuration} onChange={e=>setBanDuration(e.target.value)}>{BAN_DURATIONS.map(item=><option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
+        {banDuration === 'custom' && <div className="space-y-1"><Label htmlFor="ban-days">Custom duration (days)</Label><Input id="ban-days" type="number" min="1" max="36500" step="1" value={customBanDays} onChange={e=>setCustomBanDays(e.target.value)} required /></div>}
         <div className="space-y-1 sm:col-span-2"><Label htmlFor="ban-reason">Reason (required)</Label><textarea id="ban-reason" className="min-h-20 w-full rounded-md border bg-background px-3 py-2 text-sm" value={banReason} onChange={e=>setBanReason(e.target.value)} maxLength={500} minLength={5} required placeholder="Describe the policy violation or reason for this ban." /></div>
-        <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" variant="destructive" disabled={busy || banReason.trim().length<5}>{busy?'Applying…':'Confirm ban'}</Button><Button type="button" variant="outline" disabled={busy} onClick={()=>setBanTarget(null)}>Cancel</Button></div>
+        <div className="flex flex-wrap gap-2 sm:col-span-2"><Button type="submit" variant="destructive" disabled={busy || banReason.trim().length<5 || (banDuration==='custom' && (!Number.isInteger(Number(customBanDays)) || Number(customBanDays)<1 || Number(customBanDays)>36500))}>{busy?'Applying…':'Confirm ban'}</Button><Button type="button" variant="outline" disabled={busy} onClick={()=>setBanTarget(null)}>Cancel</Button></div>
       </form></CardContent>
     </Card>}
     <Card><CardHeader><div className="flex items-center justify-between"><div><CardTitle>Registered users</CardTitle><CardDescription>{users.length} profile(s)</CardDescription></div><Button type="button" variant="outline" size="sm" onClick={load} disabled={busy}><RefreshCw className="mr-2 h-4 w-4"/>Refresh</Button></div></CardHeader>
