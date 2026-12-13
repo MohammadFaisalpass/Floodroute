@@ -132,9 +132,9 @@ router.post('/:id/ban', async (req, res, next) => {
     const targetId = req.params.id;
     const duration = String(req.body?.duration ?? '');
     const reason = String(req.body?.reason ?? '').trim();
-    const allowedDurations = new Set(['1h', '24h', '7d', '30d', '90d', '365d', '876000h']);
-    const customDays = /^([1-9]\d{0,4})d$/.exec(duration);
-    if (!allowedDurations.has(duration) && !(customDays && Number(customDays[1]) <= 36500)) return res.status(400).json({ error: 'validation_error', message: 'Choose a supported ban duration (custom: 1–36500 days).' });
+    const allowedDurations = new Set(['1h', '24h', '168h', '720h', '2160h', '8760h', '876000h']);
+    const customHours = /^([1-9]\d{0,5})h$/.exec(duration);
+    if (!allowedDurations.has(duration) && !(customHours && Number(customHours[1]) <= 876000)) return res.status(400).json({ error: 'validation_error', message: 'Choose a supported ban duration (custom: 1–36500 days).' });
     if (reason.length < 5 || reason.length > 500) return res.status(400).json({ error: 'validation_error', message: 'Ban reason must be between 5 and 500 characters.' });
     if (targetId === req.auth.user.id) return res.status(400).json({ error: 'self_ban_blocked', message: 'You cannot ban your own account.' });
     const client = admin();
