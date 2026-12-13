@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { BANGLADESH_DISTRICTS, BANGLADESH_DIVISIONS, findBangladeshPlace } from '../lib/bangladeshGeo.js';
 import { AlertTriangle, Database, FlaskConical, ShieldCheck } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -40,6 +41,7 @@ export default function AdminPage() {
   const [busy, setBusy] = useState(false);
   const [actionBusy, setActionBusy] = useState('');
   const [notice, setNotice] = useState('');
+  const [simulationMapUrl, setSimulationMapUrl] = useState('');
   const [roleStatus, setRoleStatus] = useState('checking');
 
   useEffect(() => {
@@ -57,11 +59,19 @@ export default function AdminPage() {
     const token = auth?.session?.access_token;
     if (!token || roleStatus !== 'admin') { setLoading(false); return; }
     setLoading(true); setError('');
-    try {
-      const [overview, mapData, trendData, queue] = await Promise.all([fetchAdminOverview(token), fetchAdminHeatmap(token), fetchAdminTrends(token), fetchModerationQueue(token)]);
-      setData(overview); setHeatmap(mapData.cells ?? []); setTrends(trendData.days ?? []); setModeration(queue.reports ?? []);
-    } catch (err) { setError(err.message || 'Admin data could not be loaded.'); }
-    finally { setLoading(false); }
+    const results = await Promise.allSettled([
+      fetchAdminOverview(token), fetchAdminHeatmap(token), fetchAdminTrends(token), fetchModerationQueue(token),
+    ]);
+    const [overview, mapData, trendData, queue] = results;
+    if (overview.status === 'fulfilled') setData(overview.value);
+    else setError((previous) => [previous, `Overview: ${overview.reason?.message || 'unavailable'}`].filter(Boolean).join(' · '));
+    if (mapData.status === 'fulfilled') setHeatmap(mapData.value.cells ?? []);
+    else setError((previous) => [previous, `Heatmap: ${mapData.reason?.message || 'unavailable'}`].filter(Boolean).join(' · '));
+    if (trendData.status === 'fulfilled') setTrends(trendData.value.days ?? []);
+    else setError((previous) => [previous, `Trends: ${trendData.reason?.message || 'unavailable'}`].filter(Boolean).join(' · '));
+    if (queue.status === 'fulfilled') setModeration(queue.value.reports ?? []);
+    else setError((previous) => [previous, `Moderation queue: ${queue.reason?.message || 'unavailable'}`].filter(Boolean).join(' · '));
+    setLoading(false);
   }, [auth?.session?.access_token, roleStatus]);
 
   useEffect(() => { load(); }, [load]);
@@ -106,13 +116,20 @@ export default function AdminPage() {
   }
 
   async function runScenario(event) {
-    event.preventDefault(); setBusy(true); setError(''); setNotice('');
+    event.preventDefault();
+    const selectedArea = findBangladeshPlace(area);
+    if (!selectedArea) {
+      setError('Choose an exact Bangladesh district or division from the suggestions so the simulation can be placed on the map.');
+      return;
+    }
+    setBusy(true); setError(''); setNotice(''); setSimulationMapUrl('');
     try {
       const result = await createSimulation({
         accessToken: auth.session.access_token,
-        scenario: { name, area_name: area, scenario_type: type, active, payload: { rainfall_mm_per_hour: type === 'fake_rain' ? 35 : null, tide_level: type === 'high_tide' ? 'high' : null, waterlogging_level: type === 'waterlogging' ? 'moderate' : null, note: 'Visual-only training overlay. Does not create public flood reports or affect route scores.' } },
+        scenario: { name, area_name: selectedArea.name, scenario_type: type, active, payload: { rainfall_mm_per_hour: type === 'fake_rain' ? 35 : null, tide_level: type === 'high_tide' ? 'high' : null, waterlogging_level: type === 'waterlogging' ? 'moderate' : null, note: 'Visual-only training overlay. Does not create public flood reports or affect route scores.' } },
       });
-      setNotice(`Simulation scenario created: ${result.scenario.id}`);
+      setNotice(`Simulation scenario created for ${selectedArea.name}: ${result.scenario.id}. ${active ? 'It is active on the public map.' : 'Activate it from Saved simulation scenarios to display it.'}`);
+      if (active) setSimulationMapUrl(`/map?area=${encodeURIComponent(selectedArea.key)}`);
       await load();
     } catch (err) { setError(err.message || 'Could not create simulation.'); }
     finally { setBusy(false); }
@@ -181,13 +198,16 @@ export default function AdminPage() {
         <CardContent>
           <form className="grid gap-3 sm:grid-cols-2" onSubmit={runScenario}>
             <div className="space-y-1"><Label htmlFor="scenario-name">Scenario name</Label><Input id="scenario-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={160} /></div>
-            <div className="space-y-1"><Label htmlFor="scenario-area">Area</Label><Input id="scenario-area" value={area} onChange={(e) => setArea(e.target.value)} required maxLength={120} /></div>
+            <div className="space-y-1"><Label htmlFor="scenario-area">Area</Label><Input id="scenario-area" list="floodroute-simulation-areas" value={area} onChange={(e) => setArea(e.target.value)} required maxLength={120} />
+              <datalist id="floodroute-simulation-areas">{[...BANGLADESH_DIVISIONS, ...BANGLADESH_DISTRICTS].map((item) => <option key={item.key} value={item.name} />)}</datalist></div>
             <div className="space-y-1"><Label htmlFor="scenario-type">Scenario</Label><select id="scenario-type" className="h-10 w-full rounded-md border bg-background px-3 text-sm" value={type} onChange={(e) => setType(e.target.value)}>{TYPES.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></div>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />Mark scenario active (simulation only)</label>
-            <div className="sm:col-span-2"><Button disabled={busy || !auth?.session?.access_token}>{busy ? 'Creating…' : 'Create simulation scenario'}</Button></div>
+            <div className="sm:col-span-2"><Button type="submit" disabled={busy || !auth?.session?.access_token}>{busy ? 'Creating…' : 'Create simulation scenario'}</Button></div>
           </form>
         </CardContent>
       </Card>
+
+      {simulationMapUrl && <Alert><AlertDescription>Simulation created. <a className="font-semibold underline" href={simulationMapUrl}>Open this simulation on the public map</a></AlertDescription></Alert>}
 
       <Card>
         <CardHeader><CardTitle>Verified facility directory curation</CardTitle><CardDescription>Only add a facility when its location and source have been checked. Verification time is recorded at submission.</CardDescription></CardHeader>
@@ -200,7 +220,7 @@ export default function AdminPage() {
             <div className="space-y-1"><Label htmlFor="facility-address">Address</Label><Input id="facility-address" value={placeAddress} onChange={(e) => setPlaceAddress(e.target.value)} /></div>
             <div className="space-y-1"><Label htmlFor="facility-source">Verification source</Label><Input id="facility-source" value={placeSource} onChange={(e) => setPlaceSource(e.target.value)} required /></div>
             <div className="space-y-1 sm:col-span-2"><Label htmlFor="facility-url">Source URL (optional)</Label><Input id="facility-url" type="url" value={placeSourceUrl} onChange={(e) => setPlaceSourceUrl(e.target.value)} /></div>
-            <div className="sm:col-span-2"><Button disabled={busy || !auth?.session?.access_token}>Save verified facility</Button></div>
+            <div className="sm:col-span-2"><Button type="submit" disabled={busy || !auth?.session?.access_token}>Save verified facility</Button></div>
           </form>
         </CardContent>
       </Card>
@@ -209,7 +229,7 @@ export default function AdminPage() {
         <CardHeader><CardTitle>Moderation queue</CardTitle><CardDescription>Only real, non-demo reports. Each action is checked by the server and written to the audit log.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {moderation.length === 0 && <p className="text-sm text-muted-foreground">No real reports awaiting moderation.</p>}
-          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1"><Button size="sm" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'approve')}>{actionBusy === `${report.id}:approve` ? 'Saving…' : 'Approve'}</Button><Button size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'clear')}>{actionBusy === `${report.id}:clear` ? 'Saving…' : 'Clear'}</Button><Button size="sm" variant="destructive" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'reject')}>{actionBusy === `${report.id}:reject` ? 'Saving…' : 'Reject'}</Button></div></div>)}
+          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1"><Button type="button" size="sm" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'approve')}>{actionBusy === `${report.id}:approve` ? 'Saving…' : 'Approve'}</Button><Button type="button" size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'clear')}>{actionBusy === `${report.id}:clear` ? 'Saving…' : 'Clear'}</Button><Button type="button" size="sm" variant="destructive" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'reject')}>{actionBusy === `${report.id}:reject` ? 'Saving…' : 'Remove'}</Button></div></div>)}
         </CardContent>
       </Card>
 
@@ -217,7 +237,7 @@ export default function AdminPage() {
         <CardHeader><CardTitle>Saved simulation scenarios</CardTitle><CardDescription>Training data only. These scenarios are not used as verified flood reports.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {(data?.simulations ?? []).length === 0 && <p className="text-sm text-muted-foreground">No scenarios saved.</p>}
-          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => toggleScenario(scenario)}>{actionBusy === `simulation:${scenario.id}` ? 'Saving…' : scenario.is_active ? 'Deactivate' : 'Activate'}</Button></div></div>)}
+          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button type="button" size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => toggleScenario(scenario)}>{actionBusy === `simulation:${scenario.id}` ? 'Saving…' : scenario.is_active ? 'Deactivate' : 'Activate'}</Button></div></div>)}
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">Last generated: {data?.generated_at ? new Date(data.generated_at).toLocaleString() : 'Not loaded'}. {data?.note}</p>
