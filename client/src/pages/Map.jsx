@@ -18,6 +18,7 @@ import {
   BANGLADESH_DISTRICTS,
   BANGLADESH_DIVISIONS,
   BANGLADESH_ZOOM,
+  findBangladeshPlace,
 } from '../lib/bangladeshGeo.js';
 import { DEPTH_ORDER } from '../lib/depth.js';
 
@@ -123,8 +124,7 @@ export default function LiveMapPage() {
 
   const simulationAreas = useMemo(() => activeSimulations.flatMap((scenario) => {
     const areaName = String(scenario.area_name || '').trim().toLocaleLowerCase();
-    const match = BANGLADESH_DISTRICTS.find((district) => district.name.toLocaleLowerCase() === areaName)
-      || BANGLADESH_DIVISIONS.find((division) => division.name.toLocaleLowerCase() === areaName);
+    const match = findBangladeshPlace(areaName);
     if (!match) return [];
     return [{
       id: scenario.id,
