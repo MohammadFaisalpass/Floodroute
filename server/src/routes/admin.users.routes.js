@@ -37,10 +37,21 @@ router.get('/', async (_req, res, next) => {
     ]);
     if (profileError) throw profileError;
     if (authError) throw authError;
+    const { data: banAudits, error: auditError } = await client.from('audit_logs')
+      .select('target_id,metadata,created_at').eq('action', 'user.banned')
+      .order('created_at', { ascending: false }).limit(500);
+    if (auditError) throw auditError;
+    const latestBanByUser = new Map();
+    for (const item of banAudits ?? []) {
+      if (!latestBanByUser.has(item.target_id)) latestBanByUser.set(item.target_id, item);
+    }
     const authUserById = new Map((authData.users ?? []).map((user) => [user.id, user]));
     return res.json({ users: (profiles ?? []).map((profile) => {
       const authUser = authUserById.get(profile.id);
+      const banAudit = latestBanByUser.get(profile.id);
       return { ...profile, email: authUser?.email ?? null, banned_until: authUser?.banned_until ?? null,
+        ban_reason: banAudit?.metadata?.reason ?? null,
+        ban_is_permanent: banAudit?.metadata?.ban_is_permanent === true,
         email_confirmed_at: authUser?.email_confirmed_at ?? null, invited_at: authUser?.invited_at ?? null,
         invitation_pending: Boolean(authUser && !authUser.email_confirmed_at) };
     }) });
@@ -115,7 +126,32 @@ router.patch('/:id/role', async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-// "Remove" disables sign-in instead of deleting data/report history.
+// Apply a reasoned, duration-controlled ban. Reports and history remain intact.
+router.post('/:id/ban', async (req, res, next) => {
+  try {
+    const targetId = req.params.id;
+    const duration = String(req.body?.duration ?? '');
+    const reason = String(req.body?.reason ?? '').trim();
+    const allowedDurations = new Set(['1h', '24h', '7d', '30d', '90d', '365d', '876000h']);
+    if (!allowedDurations.has(duration)) return res.status(400).json({ error: 'validation_error', message: 'Choose a supported ban duration.' });
+    if (reason.length < 5 || reason.length > 500) return res.status(400).json({ error: 'validation_error', message: 'Ban reason must be between 5 and 500 characters.' });
+    if (targetId === req.auth.user.id) return res.status(400).json({ error: 'self_ban_blocked', message: 'You cannot ban your own account.' });
+    const client = admin();
+    const { data: target, error: targetError } = await client.from('profiles').select('id,role').eq('id', targetId).maybeSingle();
+    if (targetError) throw targetError;
+    if (!target) return res.status(404).json({ error: 'not_found', message: 'User profile not found.' });
+    if (target.role === 'admin' && await countAdmins(client) <= 1) return res.status(409).json({ error: 'last_admin', message: 'The last administrator cannot be banned.' });
+    const { data, error } = await client.auth.admin.updateUserById(targetId, { ban_duration: duration });
+    if (error) throw error;
+    const permanent = duration === '876000h';
+    await audit(client, req.auth.user.id, 'user.banned', targetId, {
+      previous_role: target.role, reason, duration, ban_is_permanent: permanent,
+    });
+    return res.json({ user_id: targetId, banned: true, permanent, duration, reason, banned_until: data.user?.banned_until ?? null });
+  } catch (error) { return next(error); }
+});
+
+// Legacy compatibility endpoint. New Admin UI uses POST /:id/ban with a required reason.
 router.delete('/:id', async (req, res, next) => {
   try {
     const targetId = req.params.id;
