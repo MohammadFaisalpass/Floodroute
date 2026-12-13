@@ -34,6 +34,15 @@ export function createRequireAuth(verify = verifyWithSupabase) {
     try {
       const user = await verify(token);
       if (!user) return unauthorized(res, 'Your session is invalid or has expired. Please sign in again.');
+      // Supabase bans block new sign-ins; also reject still-unexpired JWTs so a
+      // recently banned user cannot keep using protected API routes with an old token.
+      const bannedUntil = user.banned_until ? Date.parse(user.banned_until) : NaN;
+      if (Number.isFinite(bannedUntil) && bannedUntil > Date.now()) {
+        return res.status(403).json({
+          error: 'account_banned',
+          message: `This account is banned until ${new Date(bannedUntil).toISOString()}.`,
+        });
+      }
       req.auth = { user, token };
       return next();
     } catch (err) {
