@@ -23,6 +23,7 @@ import {
 import { DEPTH_ORDER } from '../lib/depth.js';
 
 const PAGE_SIZE = 100;
+const MAX_PAGE_SIZE = 500;
 
 const STATUS_MODES = {
   active: ['active'],
@@ -103,7 +104,7 @@ export default function LiveMapPage() {
   const noDepthSelected = filters.depths.length === 0;
   const statuses = STATUS_MODES[filters.statusMode];
 
-  const { reports, simulations = [], generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
+  const { reports, simulations = [], pagination, generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
     bounds,
     depths: filters.depths,
     statuses,
@@ -288,6 +289,12 @@ export default function LiveMapPage() {
 
           <div className="mt-3 space-y-4">
             {stale && <div role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">{dataWarning || 'Showing cached reports. These are not live conditions; live route planning is unavailable offline.'}</div>}
+            {noDepthSelected && (
+              <div role="status" aria-live="polite" className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+                <p className="font-semibold text-foreground">Select a water depth</p>
+                <p className="mt-1 text-xs text-muted-foreground">Choose at least one depth above (ankle, knee, or waist) to show flood reports on the map.</p>
+              </div>
+            )}
             {error && <ErrorState title="Could not load reports" message={error} onRetry={refresh} />}
 
             {hasLoaded && !error && !noDepthSelected && visibleReports.length === 0 && (
@@ -431,6 +438,18 @@ export default function LiveMapPage() {
           </SheetHeader>
           <div className="mt-4">
             <ReportList reports={visibleReports} selectedId={selectedSummary?.id} onSelect={handleSelectFromList} />
+            {pagination?.has_more && limit < MAX_PAGE_SIZE && (
+              <div className="mt-3 space-y-2">
+                <p className="text-center text-xs text-muted-foreground">Showing {pagination.returned ?? visibleReports.length} reports. More reports are available.</p>
+                <Button type="button" variant="outline" className="w-full" disabled={loading}
+                  onClick={() => setLimit((current) => Math.min(current + PAGE_SIZE, MAX_PAGE_SIZE))}>
+                  {loading ? 'Loading reports…' : 'Load more reports'}
+                </Button>
+              </div>
+            )}
+            {pagination?.has_more && limit >= MAX_PAGE_SIZE && (
+              <p role="status" className="mt-3 text-center text-xs text-muted-foreground">Showing the maximum of {MAX_PAGE_SIZE} reports for this map view. Zoom in to narrow the area.</p>
+            )}
           </div>
         </SheetContent>
       </Sheet>
