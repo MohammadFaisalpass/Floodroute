@@ -35,3 +35,14 @@ test('local Admin API CORS still rejects unrelated origins', async () => {
 
   assert.equal(response.status, 403);
 });
+
+test('local Admin API preflight accepts the loopback IPv4 frontend origin', async () => {
+  const response = await request(createApp())
+    .options('/api/admin/simulations')
+    .set('Origin', 'http://127.0.0.1:3000')
+    .set('Access-Control-Request-Method', 'POST')
+    .set('Access-Control-Request-Headers', 'authorization,content-type');
+
+  assert.equal(response.status, 204);
+  assert.equal(response.headers['access-control-allow-origin'], 'http://127.0.0.1:3000');
+});
