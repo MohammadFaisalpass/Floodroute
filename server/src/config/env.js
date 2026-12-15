@@ -19,9 +19,16 @@ const toOriginList = (value) =>
 const nodeEnv = process.env.NODE_ENV || 'development';
 const isProduction = nodeEnv === 'production';
 
-const clientOrigins = toOriginList(
-  process.env.CLIENT_ORIGIN || (isProduction ? '' : 'http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000'),
-);
+const localDevelopmentOrigins = [
+  'http://localhost:5173',
+  'http://localhost:3000',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:3000',
+];
+const configuredClientOrigins = toOriginList(process.env.CLIENT_ORIGIN);
+const clientOrigins = isProduction
+  ? configuredClientOrigins
+  : [...new Set([...configuredClientOrigins, ...localDevelopmentOrigins])];
 
 if (isProduction && clientOrigins.length === 0) {
   throw new Error('CLIENT_ORIGIN must be set in production so CORS can be restricted.');
