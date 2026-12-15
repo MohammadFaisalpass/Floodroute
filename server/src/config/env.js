@@ -20,7 +20,7 @@ const nodeEnv = process.env.NODE_ENV || 'development';
 const isProduction = nodeEnv === 'production';
 
 const clientOrigins = toOriginList(
-  process.env.CLIENT_ORIGIN || (isProduction ? '' : 'http://localhost:5173'),
+  process.env.CLIENT_ORIGIN || (isProduction ? '' : 'http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173,http://127.0.0.1:3000'),
 );
 
 if (isProduction && clientOrigins.length === 0) {
