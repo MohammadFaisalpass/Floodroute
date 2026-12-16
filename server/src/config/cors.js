@@ -17,6 +17,8 @@ export const corsMiddleware = cors({
     );
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  // Idempotency-Key is sent by the report uploader; it must be permitted
+  // or browsers reject the cross-origin POST during OPTIONS preflight.
+  allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
   maxAge: 600,
 });
