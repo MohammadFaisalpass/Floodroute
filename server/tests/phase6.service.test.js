@@ -133,3 +133,27 @@ test('listActiveSimulations returns only active, public-safe scenario fields', a
   assert.deepEqual(result, rows);
   assert.ok(calls.some(([method, field, value]) => method === 'eq' && field === 'is_active' && value === true));
 });
+
+test('listActiveSimulations promotes valid payload coordinates for map rendering', async () => {
+  const rows = [
+    { id: 'sim-coords', name: 'Chattogram drill', scenario_type: 'fake_rain', area_name: 'Chattogram', payload: { latitude: 22.3569, longitude: 91.7832 }, is_active: true },
+    { id: 'sim-no-coords', name: 'Legacy drill', scenario_type: 'high_tide', area_name: 'Dhaka', payload: {}, is_active: true },
+    { id: 'sim-invalid-coords', name: 'Invalid drill', scenario_type: 'waterlogging', area_name: 'Dhaka', payload: { latitude: 999, longitude: 91 }, is_active: true },
+  ];
+  const service = createPhase6Service({
+    adminClientFor: () => ({
+      from: () => ({
+        select() { return this; },
+        eq() { return this; },
+        order() { return this; },
+        limit: async () => ({ data: rows, error: null }),
+      }),
+    }),
+  });
+
+  const result = await service.listActiveSimulations();
+  assert.equal(result[0].latitude, 22.3569);
+  assert.equal(result[0].longitude, 91.7832);
+  assert.equal('latitude' in result[1], false);
+  assert.equal('longitude' in result[2], false);
+});
