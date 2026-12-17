@@ -173,6 +173,17 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
       return data;
     },
 
+    async deleteReport({ actorId, reportId }) {
+      const { data, error } = await adminClientFor().rpc('admin_delete_report', {
+        p_report_id: reportId, p_actor_id: actorId,
+      });
+      if (error) {
+        if (error.code === 'P0002') { error.status = 404; error.message = 'Real report not found.'; }
+        throw error;
+      }
+      return data;
+    },
+
     async moderate({ actorId, reportId, action, note }) {
       const allowed = ['approve', 'reject', 'clear'];
       if (!allowed.includes(action)) {
