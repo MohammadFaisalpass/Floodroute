@@ -10,7 +10,7 @@ import { usePageTitle } from '../hooks/usePageTitle.js';
 import { supabase } from '../lib/supabaseClient.js';
 import AdminUsersPanel from '../components/AdminUsersPanel.jsx';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
-import { createSimulation, createVerifiedPlace, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
+import { createSimulation, createVerifiedPlace, deleteSimulation, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
 
 const TYPES = [
   { value: 'fake_rain', label: 'Fake rain' },
@@ -110,6 +110,23 @@ export default function AdminPage() {
       await load();
     } catch (err) {
       setError(err.message || 'Simulation update failed.');
+    } finally {
+      setActionBusy('');
+    }
+  }
+
+  async function removeScenario(scenario) {
+    if (actionBusy) return;
+    const confirmed = window.confirm(`Permanently delete simulation "${scenario.name}"? This cannot be undone.`);
+    if (!confirmed) return;
+    setActionBusy(`delete:${scenario.id}`); setError(''); setNotice('');
+    try {
+      await deleteSimulation({ accessToken: auth.session.access_token, scenarioId: scenario.id });
+      setData((current) => current ? { ...current, simulations: (current.simulations ?? []).filter((item) => item.id !== scenario.id) } : current);
+      setNotice(`Simulation "${scenario.name}" was permanently deleted from the database.`);
+      await load();
+    } catch (err) {
+      setError(err.message || 'Simulation could not be permanently deleted.');
     } finally {
       setActionBusy('');
     }
@@ -237,7 +254,7 @@ export default function AdminPage() {
         <CardHeader><CardTitle>Saved simulation scenarios</CardTitle><CardDescription>Training data only. These scenarios are not used as verified flood reports.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {(data?.simulations ?? []).length === 0 && <p className="text-sm text-muted-foreground">No scenarios saved.</p>}
-          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button type="button" size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => toggleScenario(scenario)}>{actionBusy === `simulation:${scenario.id}` ? 'Saving…' : scenario.is_active ? 'Deactivate' : 'Activate'}</Button></div></div>)}
+          {(data?.simulations ?? []).map((scenario) => <div key={scenario.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm"><div><p className="font-semibold">{scenario.name}</p><p className="text-xs text-muted-foreground">{scenario.area_name} · {scenario.scenario_type}</p></div><div className="flex items-center gap-2"><span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-bold">SIMULATION {scenario.is_active ? 'ACTIVE' : 'SAVED'}</span><Button type="button" size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => toggleScenario(scenario)}>{actionBusy === `simulation:${scenario.id}` ? 'Saving…' : scenario.is_active ? 'Deactivate' : 'Activate'}</Button><Button type="button" size="sm" variant="destructive" disabled={Boolean(actionBusy)} onClick={() => removeScenario(scenario)}>{actionBusy === `delete:${scenario.id}` ? 'Deleting…' : 'Delete permanently'}</Button></div></div>)}
         </CardContent>
       </Card>
       <p className="text-xs text-muted-foreground">Last generated: {data?.generated_at ? new Date(data.generated_at).toLocaleString() : 'Not loaded'}. {data?.note}</p>
