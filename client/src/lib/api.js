@@ -271,6 +271,17 @@ export async function fetchModerationQueue(accessToken, signal) {
   return body;
 }
 
+export async function deleteSimulation({ accessToken, scenarioId }) {
+  const res = await fetch(`${API_BASE}/api/admin/simulations/${encodeURIComponent(scenarioId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || `Simulation could not be permanently deleted (error ${res.status}).`);
+  if (body.deleted !== true) throw new Error('Server did not confirm permanent deletion.');
+  return body;
+}
+
 export async function setSimulationActive({ accessToken, scenarioId, active }) {
   const res = await fetch(`${API_BASE}/api/admin/simulations/${encodeURIComponent(scenarioId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ active }) });
   const body = await res.json().catch(() => ({}));
