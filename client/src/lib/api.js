@@ -229,6 +229,17 @@ export async function fetchAdminOverview(accessToken, signal) {
   return body;
 }
 
+export async function deleteReport({ accessToken, reportId }) {
+  const res = await fetch(`${API_BASE}/api/admin/reports/${encodeURIComponent(reportId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || `Report could not be permanently deleted (error ${res.status}).`);
+  if (body.deleted !== true) throw new Error('Server did not confirm permanent report deletion.');
+  return body;
+}
+
 export async function moderateReport({ accessToken, reportId, action, note }) {
   const res = await fetch(`${API_BASE}/api/admin/reports/${encodeURIComponent(reportId)}/moderate`, {
     method: 'POST',
