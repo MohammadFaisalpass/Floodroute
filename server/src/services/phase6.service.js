@@ -99,6 +99,17 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
       });
     },
 
+    async deleteSimulation({ actorId, scenarioId }) {
+      const { data, error } = await adminClientFor().rpc('admin_delete_simulation', {
+        p_actor_id: actorId, p_scenario_id: scenarioId,
+      });
+      if (error) {
+        if (error.code === 'P0002') { error.status = 404; error.message = 'Simulation scenario not found.'; }
+        throw error;
+      }
+      return data;
+    },
+
     async setSimulationActive({ actorId, scenarioId, active }) {
       const { data, error } = await adminClientFor().rpc('admin_set_simulation_active', {
         p_actor_id: actorId, p_scenario_id: scenarioId, p_active: Boolean(active),
