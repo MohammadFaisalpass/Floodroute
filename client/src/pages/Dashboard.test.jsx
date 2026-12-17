@@ -88,10 +88,21 @@ describe('Dashboard page', () => {
     expect(within(table).getByText(/(Near|km from) /)).toBeInTheDocument();
   });
 
-  it('says an empty area does not mean dry roads', async () => {
+
+  it('opens the report detail panel when a dashboard marker is selected', async () => {
+    fetchNearbyReports.mockResolvedValue(page([report('selected-report', { depth_category: 'knee' })]));
+    fetchReport.mockResolvedValue({ status: 404, body: {} });
+    renderPage();
+    await screen.findByText(/1 active report in this map view/i);
+    fireEvent.click(screen.getByRole('button', { name: 'marker-selected-report' }));
+    expect(await screen.findByRole('heading', { name: 'Knee deep' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Confirm \(0\)/i })).toBeInTheDocument();
+  });
+
+  it('explains that the public dashboard hides observations older than 24 hours', async () => {
     fetchNearbyReports.mockResolvedValue(page([]));
     renderPage();
-    await waitFor(() => expect(screen.getAllByText(/does not mean/i).length).toBeGreaterThan(0));
+    expect(await screen.findByText(/last 24 hours of observations/i)).toBeInTheDocument();
   });
 
   it('marks demo reports clearly', async () => {

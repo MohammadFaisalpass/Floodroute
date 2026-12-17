@@ -82,6 +82,34 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
       return (data ?? []).filter((row) => !row.is_demo);
     },
 
+    async listActiveSimulations() {
+      const { data, error } = await adminClientFor().from('simulation_scenarios')
+        .select('id,name,scenario_type,area_name,payload,is_active,created_at')
+        .eq('is_active', true).order('created_at', { ascending: false }).limit(50);
+      if (error) throw error;
+      // Scenarios are area-based; coordinates live in the payload and are
+      // promoted here for the map's GeoJSON source.
+      return (data ?? []).map((row) => {
+        const latitude = Number(row.payload?.latitude);
+        const longitude = Number(row.payload?.longitude);
+        return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90
+          && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
+          ? { ...row, latitude, longitude }
+          : row;
+      });
+    },
+
+    async deleteSimulation({ actorId, scenarioId }) {
+      const { data, error } = await adminClientFor().rpc('admin_delete_simulation', {
+        p_actor_id: actorId, p_scenario_id: scenarioId,
+      });
+      if (error) {
+        if (error.code === 'P0002') { error.status = 404; error.message = 'Simulation scenario not found.'; }
+        throw error;
+      }
+      return data;
+    },
+
     async setSimulationActive({ actorId, scenarioId, active }) {
       const { data, error } = await adminClientFor().rpc('admin_set_simulation_active', {
         p_actor_id: actorId, p_scenario_id: scenarioId, p_active: Boolean(active),
@@ -142,6 +170,17 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
         p_last_verified_at: place.last_verified_at,
       });
       if (error) throw error;
+      return data;
+    },
+
+    async deleteReport({ actorId, reportId }) {
+      const { data, error } = await adminClientFor().rpc('admin_delete_report', {
+        p_report_id: reportId, p_actor_id: actorId,
+      });
+      if (error) {
+        if (error.code === 'P0002') { error.status = 404; error.message = 'Real report not found.'; }
+        throw error;
+      }
       return data;
     },
 

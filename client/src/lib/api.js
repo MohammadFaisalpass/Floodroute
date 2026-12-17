@@ -205,7 +205,7 @@ export async function fetchVerifiedPlaces(type, signal) {
   const params = type ? `?type=${encodeURIComponent(type)}` : '';
   const res = await fetch(`${API_BASE}/api/places${params}`, { signal });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Verified places are unavailable.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Verified places are unavailable.');
   return body;
 }
 
@@ -216,7 +216,7 @@ export async function simulateSos({ accessToken, latitude, longitude, message })
     body: JSON.stringify({ latitude, longitude, message }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'SOS simulation failed.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'SOS simulation failed.');
   return body;
 }
 
@@ -225,7 +225,18 @@ export async function fetchAdminOverview(accessToken, signal) {
     headers: { Authorization: `Bearer ${accessToken}` }, signal,
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Admin dashboard unavailable.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Admin dashboard unavailable.');
+  return body;
+}
+
+export async function deleteReport({ accessToken, reportId }) {
+  const res = await fetch(`${API_BASE}/api/admin/reports/${encodeURIComponent(reportId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || `Report could not be permanently deleted (error ${res.status}).`);
+  if (body.deleted !== true) throw new Error('Server did not confirm permanent report deletion.');
   return body;
 }
 
@@ -236,7 +247,7 @@ export async function moderateReport({ accessToken, reportId, action, note }) {
     body: JSON.stringify({ action, note }),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Moderation action failed.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Moderation action failed.');
   return body;
 }
 
@@ -247,40 +258,52 @@ export async function createSimulation({ accessToken, scenario }) {
     body: JSON.stringify(scenario),
   });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Simulation could not be created.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Simulation could not be created.');
   return body;
 }
 
 export async function fetchAdminHeatmap(accessToken, signal) {
   const res = await fetch(`${API_BASE}/api/admin/heatmap`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Admin heatmap unavailable.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Admin heatmap unavailable.');
   return body;
 }
 
 export async function fetchAdminTrends(accessToken, signal) {
   const res = await fetch(`${API_BASE}/api/admin/trends`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Admin trends unavailable.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Admin trends unavailable.');
   return body;
 }
 export async function fetchModerationQueue(accessToken, signal) {
   const res = await fetch(`${API_BASE}/api/admin/moderation`, { headers: { Authorization: `Bearer ${accessToken}` }, signal });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Moderation queue unavailable.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Moderation queue unavailable.');
+  return body;
+}
+
+export async function deleteSimulation({ accessToken, scenarioId }) {
+  const res = await fetch(`${API_BASE}/api/admin/simulations/${encodeURIComponent(scenarioId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error?.message || body.message || `Simulation could not be permanently deleted (error ${res.status}).`);
+  if (body.deleted !== true) throw new Error('Server did not confirm permanent deletion.');
   return body;
 }
 
 export async function setSimulationActive({ accessToken, scenarioId, active }) {
   const res = await fetch(`${API_BASE}/api/admin/simulations/${encodeURIComponent(scenarioId)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify({ active }) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Simulation update failed.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Simulation update failed.');
   return body;
 }
 
 export async function createVerifiedPlace({ accessToken, place }) {
   const res = await fetch(`${API_BASE}/api/admin/places`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${accessToken}` }, body: JSON.stringify(place) });
   const body = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(body.message || 'Facility could not be added.');
+  if (!res.ok) throw new Error(body.error?.message || body.message || 'Facility could not be added.');
   return body;
 }
+

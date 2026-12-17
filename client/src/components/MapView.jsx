@@ -35,6 +35,7 @@ function reportsToGeoJson(reports, selectedId) {
 
 export default function MapView({
   reports = [],
+  simulationAreas = [],
   selectedId,
   onSelect,
   onBoundsChange,
@@ -74,6 +75,23 @@ export default function MapView({
     [filteredReports, selectedId],
   );
 
+  const simulationGeoJson = useMemo(() => ({
+    type: 'FeatureCollection',
+    features: simulationAreas.filter((scenario) => Number.isFinite(Number(scenario.latitude)) && Number.isFinite(Number(scenario.longitude))).map((scenario) => ({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: [Number(scenario.longitude), Number(scenario.latitude)] },
+      properties: {
+        id: scenario.id,
+        name: scenario.name,
+        scenario_type: scenario.scenario_type,
+        area_name: scenario.area_name,
+        rainfall_mm_per_hour: scenario.payload?.rainfall_mm_per_hour ?? null,
+        tide_level: scenario.payload?.tide_level ?? null,
+        waterlogging_level: scenario.payload?.waterlogging_level ?? null,
+      },
+    })),
+  }), [simulationAreas]);
+
   const toggleLayer = (key) => setLayers((prev) => ({ ...prev, [key]: !prev[key] }));
 
   useEffect(() => {
@@ -87,13 +105,17 @@ export default function MapView({
     let lastTick = 0;
     const animatePulse = (now) => {
       const map = mapRef.current;
-      if (map && now - lastTick > 33 && map.getLayer('reports-pulse')) {
+      if (map && now - lastTick > 33) {
         lastTick = now;
-        const phase = (now % 2000) / 2000;
-        const radius = 10 + phase * 12;
-        const opacity = 0.42 * (1 - phase);
-        map.setPaintProperty('reports-pulse', 'circle-radius', radius);
-        map.setPaintProperty('reports-pulse', 'circle-opacity', opacity);
+        const phase = (now % 2200) / 2200;
+        if (map.getLayer('reports-pulse')) {
+          map.setPaintProperty('reports-pulse', 'circle-radius', 10 + phase * 12);
+          map.setPaintProperty('reports-pulse', 'circle-opacity', 0.42 * (1 - phase));
+        }
+        if (map.getLayer('simulation-zones')) {
+          map.setPaintProperty('simulation-zones', 'circle-radius', 26 + phase * 22);
+          map.setPaintProperty('simulation-zones', 'circle-opacity', 0.28 + (1 - phase) * 0.18);
+        }
       }
       rafId = requestAnimationFrame(animatePulse);
     };
@@ -118,6 +140,38 @@ export default function MapView({
         map.addSource('flood-heatmap-src', {
           type: 'geojson',
           data: geojson,
+        });
+
+        // Training scenarios are a separate visual layer and never enter report/risk data.
+        map.addSource('simulation-zones', { type: 'geojson', data: simulationGeoJson });
+        map.addLayer({
+          id: 'simulation-zones',
+          type: 'circle',
+          source: 'simulation-zones',
+          paint: {
+            'circle-radius': ['interpolate', ['linear'], ['zoom'], 5, 20, 10, 34, 14, 48],
+            'circle-color': '#a855f7',
+            'circle-opacity': 0.34,
+            'circle-stroke-width': 3,
+            'circle-stroke-color': '#d8b4fe',
+          },
+        });
+        map.addLayer({
+          id: 'simulation-labels',
+          type: 'symbol',
+          source: 'simulation-zones',
+          layout: {
+            'text-field': ['concat', 'SIMULATION · ', ['get', 'name']],
+            'text-font': ['Noto Sans Regular'],
+            'text-size': 11,
+            'text-offset': [0, 1.8],
+            'text-allow-overlap': false,
+          },
+          paint: {
+            'text-color': '#f5d0fe',
+            'text-halo-color': '#581c87',
+            'text-halo-width': 1.5,
+          },
         });
 
         map.addLayer({
@@ -312,12 +366,13 @@ export default function MapView({
       } else {
         map.getSource('flood-reports')?.setData(geojson);
         map.getSource('flood-heatmap-src')?.setData(geojson);
+        map.getSource('simulation-zones')?.setData(simulationGeoJson);
         if (map.getLayer('reports-heatmap')) {
           map.setLayoutProperty('reports-heatmap', 'visibility', layers.heatmap ? 'visible' : 'none');
         }
       }
     },
-    [geojson, layers.heatmap],
+    [geojson, simulationGeoJson, layers.heatmap],
   );
 
   useEffect(() => {
