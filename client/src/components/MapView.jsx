@@ -77,7 +77,7 @@ export default function MapView({
 
   const simulationGeoJson = useMemo(() => ({
     type: 'FeatureCollection',
-    features: simulationAreas.map((scenario) => ({
+    features: simulationAreas.filter((scenario) => Number.isFinite(Number(scenario.latitude)) && Number.isFinite(Number(scenario.longitude))).map((scenario) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [Number(scenario.longitude), Number(scenario.latitude)] },
       properties: {
