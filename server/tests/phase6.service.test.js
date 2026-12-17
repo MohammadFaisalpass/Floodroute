@@ -76,6 +76,32 @@ test('deleteSimulation permanently deletes through the privileged RPC and maps m
   );
 });
 
+
+test('deleteReport calls the audited privileged RPC and maps missing reports to 404', async () => {
+  let call;
+  const service = createPhase6Service({
+    adminClientFor: () => ({
+      rpc: async (name, args) => {
+        call = { name, args };
+        return { data: { id: 'report-1', deleted: true }, error: null };
+      },
+    }),
+  });
+  const result = await service.deleteReport({ actorId: 'admin-1', reportId: 'report-1' });
+  assert.equal(call.name, 'admin_delete_report');
+  assert.equal(call.args.p_actor_id, 'admin-1');
+  assert.equal(call.args.p_report_id, 'report-1');
+  assert.equal(result.deleted, true);
+
+  const missingService = createPhase6Service({
+    adminClientFor: () => ({ rpc: async () => ({ data: null, error: { code: 'P0002', message: 'missing' } }) }),
+  });
+  await assert.rejects(
+    missingService.deleteReport({ actorId: 'admin-1', reportId: 'missing' }),
+    (error) => error.status === 404 && /not found/i.test(error.message),
+  );
+});
+
 test('setSimulation uses the atomic RPC for supported simulation types', async () => {
   let call;
   const service = createPhase6Service({
