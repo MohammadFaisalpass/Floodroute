@@ -87,7 +87,16 @@ export function createPhase6Service({ adminClientFor = getAdminClient, userClien
         .select('id,name,scenario_type,area_name,payload,is_active,created_at')
         .eq('is_active', true).order('created_at', { ascending: false }).limit(50);
       if (error) throw error;
-      return data ?? [];
+      // Scenarios are area-based; coordinates live in the payload and are
+      // promoted here for the map's GeoJSON source.
+      return (data ?? []).map((row) => {
+        const latitude = Number(row.payload?.latitude);
+        const longitude = Number(row.payload?.longitude);
+        return Number.isFinite(latitude) && latitude >= -90 && latitude <= 90
+          && Number.isFinite(longitude) && longitude >= -180 && longitude <= 180
+          ? { ...row, latitude, longitude }
+          : row;
+      });
     },
 
     async setSimulationActive({ actorId, scenarioId, active }) {
