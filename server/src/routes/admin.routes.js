@@ -58,6 +58,13 @@ router.get('/overview', async (_req, res, next) => {
   catch (error) { return next(error); }
 });
 
+router.delete('/reports/:id', async (req, res, next) => {
+  try {
+    const result = await phase6Service.deleteReport({ actorId: req.auth.user.id, reportId: req.params.id });
+    return res.json({ deleted: true, report: result, permanent: true });
+  } catch (error) { return next(error); }
+});
+
 router.post('/reports/:id/moderate', async (req, res, next) => {
   try {
     const { action, note } = req.body ?? {};
