@@ -126,7 +126,7 @@ export default function AdminPage() {
     try {
       const result = await createSimulation({
         accessToken: auth.session.access_token,
-        scenario: { name, area_name: selectedArea.name, scenario_type: type, active, payload: { rainfall_mm_per_hour: type === 'fake_rain' ? 35 : null, tide_level: type === 'high_tide' ? 'high' : null, waterlogging_level: type === 'waterlogging' ? 'moderate' : null, note: 'Visual-only training overlay. Does not create public flood reports or affect route scores.' } },
+        scenario: { name, area_name: selectedArea.name, scenario_type: type, active, payload: { latitude: selectedArea.lat, longitude: selectedArea.lng, rainfall_mm_per_hour: type === 'fake_rain' ? 35 : null, tide_level: type === 'high_tide' ? 'high' : null, waterlogging_level: type === 'waterlogging' ? 'moderate' : null, note: 'Visual-only training overlay. Does not create public flood reports or affect route scores.' } },
       });
       setNotice(`Simulation scenario created for ${selectedArea.name}: ${result.scenario.id}. ${active ? 'It is active on the public map.' : 'Activate it from Saved simulation scenarios to display it.'}`);
       if (active) setSimulationMapUrl(`/map?area=${encodeURIComponent(selectedArea.key)}`);
