@@ -13,6 +13,13 @@ router.get('/moderation', async (_req, res, next) => {
   catch (error) { return next(error); }
 });
 
+router.delete('/simulations/:id', async (req, res, next) => {
+  try {
+    const result = await phase6Service.deleteSimulation({ actorId: req.auth.user.id, scenarioId: req.params.id });
+    return res.json({ deleted: true, scenario: result, permanent: true });
+  } catch (error) { return next(error); }
+});
+
 router.patch('/simulations/:id', async (req, res, next) => {
   try {
     if (typeof req.body?.active !== 'boolean') return res.status(400).json({ error: 'validation_error', message: 'active must be a boolean.' });
