@@ -99,10 +99,10 @@ describe('Dashboard page', () => {
     expect(screen.getByRole('button', { name: /Confirm \(0\)/i })).toBeInTheDocument();
   });
 
-  it('says an empty area does not mean dry roads', async () => {
+  it('explains that the public dashboard hides observations older than 24 hours', async () => {
     fetchNearbyReports.mockResolvedValue(page([]));
     renderPage();
-    await waitFor(() => expect(screen.getAllByText(/does not mean/i).length).toBeGreaterThan(0));
+    expect(await screen.findByText(/last 24 hours of observations/i)).toBeInTheDocument();
   });
 
   it('marks demo reports clearly', async () => {
