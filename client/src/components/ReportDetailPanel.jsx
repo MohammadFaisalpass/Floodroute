@@ -16,7 +16,7 @@ const RELIABILITY_LABELS = {
  * Details for the selected report. Shows what the map already knows straight away, then loads the
  * description, verification counts, reporter reliability tier, and a (temporary, signed) photo link.
  */
-export default function ReportDetailPanel({ summary, onClose }) {
+export default function ReportDetailPanel({ summary, onClose, onChanged }) {
   const headingRef = useRef(null);
   // The panel can be mounted twice at once (desktop inspector + mobile sheet), so the id must be unique per instance.
   const headingId = useId();
@@ -98,6 +98,7 @@ export default function ReportDetailPanel({ summary, onClose }) {
           submitting: false,
           message: 'Thank you — your verification has been recorded.',
         }));
+        onChanged?.();
       } else {
         setVerifications((prev) => ({
           ...prev,
