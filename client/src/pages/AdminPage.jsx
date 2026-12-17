@@ -10,7 +10,7 @@ import { usePageTitle } from '../hooks/usePageTitle.js';
 import { supabase } from '../lib/supabaseClient.js';
 import AdminUsersPanel from '../components/AdminUsersPanel.jsx';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
-import { createSimulation, createVerifiedPlace, deleteSimulation, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
+import { createSimulation, createVerifiedPlace, deleteReport, deleteSimulation, fetchAdminHeatmap, fetchAdminOverview, fetchAdminTrends, fetchModerationQueue, moderateReport, setSimulationActive } from '../lib/api.js';
 
 const TYPES = [
   { value: 'fake_rain', label: 'Fake rain' },
@@ -86,6 +86,23 @@ export default function AdminPage() {
       await load();
     } catch (err) {
       setError(err.message || 'Moderation action failed.');
+    } finally {
+      setActionBusy('');
+    }
+  }
+
+  async function permanentlyDeleteReport(report) {
+    if (actionBusy) return;
+    const confirmed = window.confirm('Permanently delete this report and its verification history? This cannot be undone.');
+    if (!confirmed) return;
+    setActionBusy(`report-delete:${report.id}`); setError(''); setNotice('');
+    try {
+      await deleteReport({ accessToken: auth.session.access_token, reportId: report.id });
+      setModeration((current) => current.filter((item) => item.id !== report.id));
+      setNotice('Report permanently deleted and deletion recorded in the audit log.');
+      await load();
+    } catch (err) {
+      setError(err.message || 'Report could not be permanently deleted.');
     } finally {
       setActionBusy('');
     }
@@ -246,7 +263,7 @@ export default function AdminPage() {
         <CardHeader><CardTitle>Moderation queue</CardTitle><CardDescription>Only real, non-demo reports. Each action is checked by the server and written to the audit log.</CardDescription></CardHeader>
         <CardContent className="space-y-2">
           {moderation.length === 0 && <p className="text-sm text-muted-foreground">No real reports awaiting moderation.</p>}
-          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1">{report.status === 'approved' ? <Button type="button" size="sm" variant="outline" disabled>Approved</Button> : <Button type="button" size="sm" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'approve')}>{actionBusy === `${report.id}:approve` ? 'Saving…' : 'Approve'}</Button>}<Button type="button" size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'clear')}>{actionBusy === `${report.id}:clear` ? 'Saving…' : 'Clear'}</Button><Button type="button" size="sm" variant="destructive" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'reject')}>{actionBusy === `${report.id}:reject` ? 'Saving…' : 'Remove'}</Button></div></div>)}
+          {moderation.map((report) => <div key={report.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3 text-sm"><div><p className="font-semibold capitalize">{report.depth_category} · {report.status}</p><p className="font-mono text-xs text-muted-foreground">{report.latitude.toFixed(4)}, {report.longitude.toFixed(4)} · {new Date(report.observed_at).toLocaleString()}</p></div><div className="flex gap-1">{report.status === 'approved' ? <Button type="button" size="sm" variant="outline" disabled>Approved</Button> : <Button type="button" size="sm" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'approve')}>{actionBusy === `${report.id}:approve` ? 'Saving…' : 'Approve'}</Button>}<Button type="button" size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'clear')}>{actionBusy === `${report.id}:clear` ? 'Saving…' : 'Clear'}</Button><Button type="button" size="sm" variant="outline" disabled={Boolean(actionBusy)} onClick={() => moderate(report.id, 'reject')}>{actionBusy === `${report.id}:reject` ? 'Saving…' : 'Reject'}</Button><Button type="button" size="sm" variant="destructive" disabled={Boolean(actionBusy)} onClick={() => permanentlyDeleteReport(report)}>{actionBusy === `report-delete:${report.id}` ? 'Deleting…' : 'Delete permanently'}</Button></div></div>)}
         </CardContent>
       </Card>
 
