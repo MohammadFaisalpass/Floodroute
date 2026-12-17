@@ -57,6 +57,7 @@ export default function Report() {
   const [created, setCreated] = useState(null);
   const [queuedDraft, setQueuedDraft] = useState(null);
   const [queueSummary, setQueueSummary] = useState({ pending: 0, failed: 0 });
+  const [queueItems, setQueueItems] = useState([]);
   const fileInputRef = useRef(null);
 
   useEffect(() => {
@@ -64,7 +65,10 @@ export default function Report() {
     const refreshQueue = async () => {
       try {
         const drafts = await listReportDrafts();
-        if (active) setQueueSummary({ pending: drafts.filter((d) => d.status === 'pending').length, failed: drafts.filter((d) => d.status === 'failed').length });
+        if (active) {
+          setQueueItems(drafts);
+          setQueueSummary({ pending: drafts.filter((d) => d.status === 'pending').length, failed: drafts.filter((d) => d.status === 'failed').length });
+        }
       } catch { /* IndexedDB may be unavailable in private browsing. */ }
     };
     const sync = async () => {
@@ -190,6 +194,7 @@ export default function Report() {
         const draft = await enqueueReportDraft({ fields: reportFields, photo });
         setQueuedDraft(draft);
         const drafts = await listReportDrafts();
+        setQueueItems(drafts);
         setQueueSummary({ pending: drafts.filter((d) => d.status === 'pending').length, failed: drafts.filter((d) => d.status === 'failed').length });
         return;
       }
