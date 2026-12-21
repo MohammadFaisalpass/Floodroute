@@ -1,24 +1,30 @@
 import cors from 'cors';
 import { config } from './env.js';
-import { AppError } from '../utils/AppError.js';
 
 /**
- * CORS restricted to the configured frontend origin(s).
- * Requests with no Origin header (curl, health probes, server-to-server) are
- * allowed because CORS only protects browsers.
+ * Preview deployments for the FloodRoute SPA use Vercel's generated
+ * floodroute-*-faisal3-7f41.vercel.app hostnames. Allow only this project's
+ * frontend deployment namespace; never use a wildcard origin.
+ */
+const isFloodRoutePreviewOrigin = (origin) =>
+  /^https:\/\/floodroute(?:-[a-z0-9-]+)?-faisal3-7f41\.vercel\.app$/i.test(origin);
+
+export const isAllowedClientOrigin = (origin) =>
+  !origin || config.clientOrigins.includes(origin) || isFloodRoutePreviewOrigin(origin);
+
+/**
+ * CORS is mounted before all API routes and auth middleware. The cors package
+ * answers valid OPTIONS preflights with 204 before routing/authentication.
  */
 export const corsMiddleware = cors({
   origin(origin, callback) {
-    if (!origin || config.clientOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    return callback(
-      new AppError(403, 'CORS_ORIGIN_DENIED', 'This origin is not allowed to call the FloodRoute API.'),
-    );
+    if (isAllowedClientOrigin(origin)) return callback(null, true);
+    // Do not turn an unrelated browser origin into an application error.
+    // Returning false safely omits ACAO while leaving non-browser requests alone.
+    return callback(null, false);
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  // Idempotency-Key is sent by the report uploader; it must be permitted
-  // or browsers reject the cross-origin POST during OPTIONS preflight.
   allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
+  optionsSuccessStatus: 204,
   maxAge: 600,
 });
