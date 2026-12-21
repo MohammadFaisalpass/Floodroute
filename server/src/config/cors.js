@@ -1,5 +1,6 @@
 import cors from 'cors';
 import { config } from './env.js';
+import { AppError } from '../utils/AppError.js';
 
 /**
  * Preview deployments for the FloodRoute SPA use Vercel's generated
@@ -19,9 +20,7 @@ export const isAllowedClientOrigin = (origin) =>
 export const corsMiddleware = cors({
   origin(origin, callback) {
     if (isAllowedClientOrigin(origin)) return callback(null, true);
-    // Do not turn an unrelated browser origin into an application error.
-    // Returning false safely omits ACAO while leaving non-browser requests alone.
-    return callback(null, false);
+    return callback(new AppError(403, 'CORS_ORIGIN_DENIED', 'This origin is not allowed to call the FloodRoute API.'));
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key'],
