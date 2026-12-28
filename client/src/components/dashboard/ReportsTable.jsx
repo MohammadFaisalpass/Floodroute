@@ -55,8 +55,7 @@ export default function ReportsTable({ reports, selectedId, onShowOnMap, pending
               {rows.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                    No reports in this view. That does not mean the roads are dry: reports only appear when
-                    someone submits them.
+                    No reports in this view and time window. The public dashboard keeps only the last 24 hours of observations so old conditions are not mistaken for current flooding. Older records remain available in the Admin moderation queue.
                   </TableCell>
                 </TableRow>
               )}

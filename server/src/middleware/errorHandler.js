@@ -29,6 +29,10 @@ export function errorHandler(err, req, res, next) {
     statusCode = 413;
     code = 'PAYLOAD_TOO_LARGE';
     message = `The request body is larger than the ${config.jsonBodyLimit} limit.`;
+  } else if (Number.isInteger(err?.status) && err.status >= 400 && err.status <= 599) {
+    statusCode = err.status;
+    code = typeof err.code === 'string' && /^[A-Z0-9_]+$/.test(err.code) ? err.code : 'REQUEST_FAILED';
+    message = err.message || 'The request could not be completed.';
   }
 
   if (statusCode >= 500 && !config.isTest) {

@@ -18,10 +18,12 @@ import {
   BANGLADESH_DISTRICTS,
   BANGLADESH_DIVISIONS,
   BANGLADESH_ZOOM,
+  findBangladeshPlace,
 } from '../lib/bangladeshGeo.js';
 import { DEPTH_ORDER } from '../lib/depth.js';
 
 const PAGE_SIZE = 100;
+const MAX_PAGE_SIZE = 500;
 
 const STATUS_MODES = {
   active: ['active'],
@@ -102,7 +104,7 @@ export default function LiveMapPage() {
   const noDepthSelected = filters.depths.length === 0;
   const statuses = STATUS_MODES[filters.statusMode];
 
-  const { reports, generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
+  const { reports, simulations = [], pagination, generatedAt, cachedAt, stale, dataWarning, loading, error, hasLoaded, live, refresh } = useMapReports({
     bounds,
     depths: filters.depths,
     statuses,
@@ -111,12 +113,30 @@ export default function LiveMapPage() {
     enabled: !noDepthSelected,
   });
 
+  // Never render stale cached simulation overlays as if they were currently active.
+  const activeSimulations = stale ? [] : simulations;
+
   const visibleReports = useMemo(() => {
     if (noDepthSelected) return [];
     const windowMeta = TIME_WINDOWS.find((w) => w.key === timeWindow);
     if (!windowMeta || !Number.isFinite(windowMeta.maxAgeMin)) return reports;
     return reports.filter((r) => (r.age_minutes ?? 0) <= windowMeta.maxAgeMin);
   }, [noDepthSelected, reports, timeWindow]);
+
+  const simulationAreas = useMemo(() => activeSimulations.flatMap((scenario) => {
+    const areaName = String(scenario.area_name || '').trim().toLocaleLowerCase();
+    const match = findBangladeshPlace(areaName);
+    if (!match) return [];
+    return [{
+      id: scenario.id,
+      name: scenario.name,
+      area_name: scenario.area_name,
+      scenario_type: scenario.scenario_type,
+      payload: scenario.payload ?? {},
+      latitude: match.lat,
+      longitude: match.lng,
+    }];
+  }), [activeSimulations]);
 
   const selectedSummary = useMemo(() => {
     if (!selected) return null;
@@ -161,9 +181,22 @@ export default function LiveMapPage() {
 
   return (
     <div className="relative h-[calc(100vh-3.5rem)] w-full overflow-hidden">
-      <div role="region" aria-label="Interactive 3D flood map of Bangladesh. Use List view for a text version." className="h-full w-full">
+      {activeSimulations.length > 0 && (
+        <div className="pointer-events-none absolute left-1/2 top-3 z-30 w-[min(92vw,26rem)] -translate-x-1/2 rounded-xl border border-purple-400/60 bg-slate-950/90 p-3 text-xs text-white shadow-xl backdrop-blur">
+          <div className="flex items-center justify-between gap-2">
+            <strong className="tracking-[0.16em] text-purple-200">SIMULATION MODE ACTIVE</strong>
+            <span className="rounded bg-purple-400/20 px-2 py-0.5 font-bold text-purple-100">{activeSimulations.length} ACTIVE</span>
+          </div>
+          <p className="mt-1 text-purple-100/80">Training overlay only · not a verified flood warning · real route scores are unchanged.</p>
+          <div className="mt-2 space-y-1">
+            {activeSimulations.slice(0, 3).map((scenario) => <p key={scenario.id} className="truncate"><span className="font-semibold">{scenario.area_name}</span> · {scenario.name} · {scenario.scenario_type.replaceAll('_', ' ')}</p>)}
+          </div>
+        </div>
+      )}
+            <div role="region" aria-label="Interactive 3D flood map of Bangladesh. Use List view for a text version." className="h-full w-full">
         <MapView
           reports={visibleReports}
+          simulationAreas={simulationAreas}
           selectedId={selectedSummary?.id}
           onSelect={handleSelect}
           onBoundsChange={setBounds}
@@ -256,6 +289,12 @@ export default function LiveMapPage() {
 
           <div className="mt-3 space-y-4">
             {stale && <div role="alert" className="rounded-lg border border-amber-500/50 bg-amber-500/10 p-2 text-xs text-amber-800 dark:text-amber-200">{dataWarning || 'Showing cached reports. These are not live conditions; live route planning is unavailable offline.'}</div>}
+            {noDepthSelected && (
+              <div role="status" aria-live="polite" className="rounded-lg border border-primary/40 bg-primary/5 p-3 text-sm">
+                <p className="font-semibold text-foreground">Select a water depth</p>
+                <p className="mt-1 text-xs text-muted-foreground">Choose at least one depth above (ankle, knee, or waist) to show flood reports on the map.</p>
+              </div>
+            )}
             {error && <ErrorState title="Could not load reports" message={error} onRetry={refresh} />}
 
             {hasLoaded && !error && !noDepthSelected && visibleReports.length === 0 && (
@@ -399,6 +438,18 @@ export default function LiveMapPage() {
           </SheetHeader>
           <div className="mt-4">
             <ReportList reports={visibleReports} selectedId={selectedSummary?.id} onSelect={handleSelectFromList} />
+            {pagination?.has_more && limit < MAX_PAGE_SIZE && (
+              <div className="mt-3 space-y-2">
+                <p className="text-center text-xs text-muted-foreground">Showing {pagination.returned ?? visibleReports.length} reports. More reports are available.</p>
+                <Button type="button" variant="outline" className="w-full" disabled={loading}
+                  onClick={() => setLimit((current) => Math.min(current + PAGE_SIZE, MAX_PAGE_SIZE))}>
+                  {loading ? 'Loading reports…' : 'Load more reports'}
+                </Button>
+              </div>
+            )}
+            {pagination?.has_more && limit >= MAX_PAGE_SIZE && (
+              <p role="status" className="mt-3 text-center text-xs text-muted-foreground">Showing the maximum of {MAX_PAGE_SIZE} reports for this map view. Zoom in to narrow the area.</p>
+            )}
           </div>
         </SheetContent>
       </Sheet>

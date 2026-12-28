@@ -205,10 +205,34 @@ describe('Live map page', () => {
     await waitFor(() => expect(lastCall().statuses).toEqual(['active', 'expired', 'cleared']));
   });
 
-  // The redesigned page reads `pagination` but has no control for it, so only the first 100 reports are
-  // reachable when `has_more` is true. Tracked here rather than deleted; see the summary notes.
-  it.todo('lets the user load more when more reports exist');
-  it.todo('tells the user to pick a water depth when every depth is unchecked');
+  it('lets the user load more reports when another page is available', async () => {
+    fetchNearbyReports
+      .mockResolvedValueOnce(page([report('a')], { has_more: true }))
+      .mockResolvedValueOnce(page([report('a'), report('b')], { limit: 200, returned: 2, has_more: false }));
+
+    renderPage();
+    await screen.findByRole('button', listButton(1));
+    fireEvent.click(screen.getByRole('button', listButton(1)));
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more reports' }));
+
+    await waitFor(() => expect(lastCall().limit).toBe(200));
+    expect(await screen.findByText('Reports in current map view (2)')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Load more reports' })).not.toBeInTheDocument();
+  });
+
+  it('asks the user to select a water depth when every depth is unchecked', async () => {
+    fetchNearbyReports.mockResolvedValue(page([]));
+    renderPage();
+    await screen.findByRole('checkbox', { name: /ankle/i });
+
+    for (const checkbox of screen.getAllByRole('checkbox')) {
+      fireEvent.click(checkbox);
+    }
+
+    expect(await screen.findByText('Select a water depth')).toBeInTheDocument();
+    expect(screen.getByText(/Choose at least one depth above/i)).toBeInTheDocument();
+    expect(fetchNearbyReports.mock.calls.every(([args]) => args.depths.length > 0)).toBe(true);
+  });
 
   it('filters the list by observation time without refetching', async () => {
     fetchNearbyReports.mockResolvedValue(page([report('a', { age_minutes: 10 }), report('b', { age_minutes: 45 })]));

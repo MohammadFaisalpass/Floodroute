@@ -5,11 +5,13 @@ import { uploadPhoto, verifyImageSignature } from '../middleware/upload.js';
 import { createReportsController } from '../controllers/reports.controller.js';
 import { reportService } from '../services/report.service.js';
 import { reportQueryService } from '../services/reportQuery.service.js';
+import { phase6Service } from '../services/phase6.service.js';
 
 /** Factory so tests can inject fake services, auth and limiters. */
 export function createReportsRouter({
   service = reportService,
   queryService = reportQueryService,
+  simulationService = phase6Service,
   requireAuth = defaultRequireAuth,
   optionalAuth = defaultOptionalAuth,
   reportLimiter = createReportRateLimiter(),
@@ -17,7 +19,7 @@ export function createReportsRouter({
   nearbyLimiter = createNearbyRateLimiter(),
 } = {}) {
   const router = express.Router();
-  const controller = createReportsController(service, queryService);
+  const controller = createReportsController(service, queryService, simulationService);
 
   router.use(express.json({ limit: '20kb' }));
 

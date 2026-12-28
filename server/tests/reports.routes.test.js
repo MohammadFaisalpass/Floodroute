@@ -11,7 +11,7 @@ const USER_ID = '11111111-1111-4111-8111-111111111111';
 const REPORT_ID = '22222222-2222-4222-8222-222222222222';
 const verify = async (t) => (t === 'valid-token' ? { id: USER_ID } : null);
 
-function buildApp({ service, limit = 1000 } = {}) {
+function buildApp({ service, queryService, simulationService, limit = 1000 } = {}) {
   const calls = [];
   const fakeService = service ?? {
     async createReport(args) {
@@ -27,6 +27,8 @@ function buildApp({ service, limit = 1000 } = {}) {
     '/api/reports',
     createReportsRouter({
       service: fakeService,
+      queryService,
+      simulationService,
       requireAuth: createRequireAuth(verify),
       optionalAuth: createOptionalAuth(verify),
       reportLimiter: createReportRateLimiter({ limit }),
@@ -39,6 +41,20 @@ const auth = { Authorization: 'Bearer valid-token' };
 const body = { latitude: 22.35, longitude: 91.78, depth_category: 'waist' };
 const jpeg = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 1)]);
 const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 1)]);
+
+describe('GET /api/reports/nearby', () => {
+  it('returns active training scenarios separately from real map reports', async () => {
+    const { app } = buildApp({
+      queryService: { async findNearby() { return { reports: [], pagination: { returned: 0 }, generated_at: '2026-12-12T00:00:00.000Z' }; } },
+      simulationService: { async listActiveSimulations() { return [{ id: 'sim-1', name: 'Rain drill', area_name: 'Chattogram', scenario_type: 'fake_rain', payload: { rainfall_mm_per_hour: 35 }, is_active: true }]; } },
+    });
+    const res = await request(app).get('/api/reports/nearby?south=20&west=88&north=26&east=93&depth=ankle&status=active&limit=20&page=1');
+    assert.equal(res.status, 200);
+    assert.deepEqual(res.body.reports, []);
+    assert.equal(res.body.simulations[0].id, 'sim-1');
+    assert.equal(res.body.simulation_only, true);
+  });
+});
 
 describe('POST /api/reports', () => {
   it('rejects unauthenticated requests with 401', async () => {

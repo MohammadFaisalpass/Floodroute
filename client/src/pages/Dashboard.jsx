@@ -313,7 +313,7 @@ export default function Dashboard() {
         {/* Right 5 Columns: Contextual Intelligence Stack */}
         <div className="space-y-4 lg:col-span-5">
           {selectedSummary ? (
-            <ReportDetailPanel report={selectedSummary} onClose={() => setSelected(null)} onChanged={refresh} />
+            <ReportDetailPanel summary={selectedSummary} onClose={() => setSelected(null)} onChanged={refresh} />
           ) : (
             <AttentionCard
               reports={visibleReports}

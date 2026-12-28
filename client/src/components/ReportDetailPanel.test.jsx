@@ -7,7 +7,7 @@ vi.mock('../lib/api.js', () => ({
   submitVerification: vi.fn(),
 }));
 vi.mock('../context/AuthContext.jsx', () => ({ useOptionalAuth: vi.fn() }));
-import { fetchReport, fetchReportVerifications } from '../lib/api.js';
+import { fetchReport, fetchReportVerifications, submitVerification } from '../lib/api.js';
 import { useOptionalAuth } from '../context/AuthContext.jsx';
 import ReportDetailPanel from './ReportDetailPanel.jsx';
 
@@ -88,6 +88,19 @@ describe('ReportDetailPanel', () => {
     fetchReport.mockRejectedValueOnce(new Error('offline'));
     render(<ReportDetailPanel summary={summary} onClose={() => {}} />);
     expect(await screen.findByRole('alert')).toHaveTextContent('Check your connection');
+  });
+
+
+  it('records a verification and refreshes the parent dashboard', async () => {
+    useOptionalAuth.mockReturnValue({ session: { access_token: 'tok-123' } });
+    fetchReport.mockResolvedValue({ status: 200, body: { report: summary } });
+    submitVerification.mockResolvedValue({ status: 201, body: { counts: { confirm: 1, cleared: 0, incorrect: 0 }, user_vote: 'confirm' } });
+    const onChanged = vi.fn();
+    render(<ReportDetailPanel summary={summary} onClose={() => {}} onChanged={onChanged} />);
+    fireEvent.click(screen.getByRole('button', { name: /Confirm \(0\)/i }));
+    await waitFor(() => expect(submitVerification).toHaveBeenCalledWith({ reportId: 'r1', vote: 'confirm', accessToken: 'tok-123' }));
+    await waitFor(() => expect(onChanged).toHaveBeenCalledTimes(1));
+    expect(await screen.findByText(/verification has been recorded/i)).toBeInTheDocument();
   });
 
   it('moves focus to the heading and calls onClose', async () => {
